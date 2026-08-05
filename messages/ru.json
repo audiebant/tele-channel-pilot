@@ -1,0 +1,12 @@
+{
+  "login": {
+    "title": "Админ канала",
+    "subtitle": "Войдите через аккаунт Telegram",
+    "botNotConfigured": "NEXT_PUBLIC_TELEGRAM_BOT_USERNAME не настроен.",
+    "errors": {
+      "invalid": "Проверка входа не удалась или истекла. Попробуйте снова.",
+      "notwhitelisted": "Вашего аккаунта нет в белом списке. Попросите администратора добавить вас.",
+      "notconfigured": "Bot token не настроен. Попросите администратора задать TELEGRAM_BOT_TOKEN."
+    }
+  }
+}

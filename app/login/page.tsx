@@ -1,11 +1,9 @@
 import { redirect } from "next/navigation";
+import { getTranslations, getLocale } from "next-intl/server";
 import { currentUser } from "@/lib/auth/session";
+import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 
-const ERRORS: Record<string, string> = {
-  invalid: "登录校验失败或已过期，请重试。",
-  notwhitelisted: "你的账号不在白名单中，请联系管理员添加。",
-  notconfigured: "系统尚未配置 Bot Token，请联系管理员设置 TELEGRAM_BOT_TOKEN。",
-};
+const ERROR_KEYS = ["invalid", "notwhitelisted", "notconfigured"] as const;
 
 export default async function LoginPage({
   searchParams,
@@ -15,15 +13,25 @@ export default async function LoginPage({
   const user = await currentUser();
   if (user) redirect("/posts");
 
+  const t = await getTranslations("login");
+  const locale = await getLocale();
   const { error } = await searchParams;
+  const errorKey =
+    error && (ERROR_KEYS as readonly string[]).includes(error) ? error : null;
+
   const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-neutral-50 px-4">
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm border border-neutral-200">
-        <h1 className="text-xl font-semibold text-neutral-900">频道管理后台</h1>
-        <p className="mt-1 text-sm text-neutral-500">使用 Telegram 账号登录</p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-xl font-semibold text-neutral-900">{t("title")}</h1>
+            <p className="mt-1 text-sm text-neutral-500">{t("subtitle")}</p>
+          </div>
+          <LocaleSwitcher current={locale} />
+        </div>
 
         <div className="mt-6 flex justify-center">
           {botUsername ? (
@@ -34,17 +42,16 @@ export default async function LoginPage({
               data-size="large"
               data-auth-url={`${appUrl}/api/auth/login`}
               data-request-access="write"
+              data-lang={locale}
             />
           ) : (
-            <p className="text-sm text-red-600">
-              未配置 NEXT_PUBLIC_TELEGRAM_BOT_USERNAME。
-            </p>
+            <p className="text-sm text-red-600">{t("botNotConfigured")}</p>
           )}
         </div>
 
-        {error && ERRORS[error] && (
+        {errorKey && (
           <p className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {ERRORS[error]}
+            {t(`errors.${errorKey}` as "invalid")}
           </p>
         )}
       </div>

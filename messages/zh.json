@@ -1,0 +1,12 @@
+{
+  "login": {
+    "title": "频道管理后台",
+    "subtitle": "使用 Telegram 账号登录",
+    "botNotConfigured": "未配置 NEXT_PUBLIC_TELEGRAM_BOT_USERNAME。",
+    "errors": {
+      "invalid": "登录校验失败或已过期，请重试。",
+      "notwhitelisted": "你的账号不在白名单中，请联系管理员添加。",
+      "notconfigured": "系统尚未配置 Bot Token，请联系管理员设置 TELEGRAM_BOT_TOKEN。"
+    }
+  }
+}
