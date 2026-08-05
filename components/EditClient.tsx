@@ -131,6 +131,31 @@ export function EditClient({
     }
   }
 
+  async function saveTemplate() {
+    const label = window.prompt("模板名称");
+    if (!label) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label,
+          contentJson: doc,
+          mediaJson: media,
+          buttonsJson: cleanButtons(buttons),
+        }),
+      });
+      const data = await res.json();
+      setMsg(res.ok ? { ok: true, text: "已存为模板" } : { ok: false, text: data.error ?? "保存失败" });
+    } catch {
+      setMsg({ ok: false, text: "网络错误，请稍后重试" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div className="space-y-4">
@@ -196,6 +221,14 @@ export function EditClient({
           {saving && <span className="text-xs text-neutral-400">保存中…</span>}
           {!saving && savedAt && <span className="text-xs text-neutral-400">已保存 {savedAt}</span>}
           <span className="text-xs text-neutral-400">状态：{status}</span>
+          <button
+            type="button"
+            onClick={saveTemplate}
+            disabled={busy || empty}
+            className="text-xs text-neutral-500 hover:underline disabled:opacity-40"
+          >
+            存为模板
+          </button>
           <a href={`/posts/${id}/history`} className="ml-auto text-xs text-neutral-500 hover:underline">
             历史
           </a>

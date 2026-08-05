@@ -114,6 +114,9 @@ export default async function PostsPage({
               + 新建草稿
             </button>
           </form>
+          <Link href="/templates" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
+            模板
+          </Link>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">

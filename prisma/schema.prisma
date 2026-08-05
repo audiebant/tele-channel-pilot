@@ -44,6 +44,20 @@ enum LogOutcome {
   FAILURE
 }
 
+model Template {
+  id          BigInt   @id @default(autoincrement())
+  label       String
+  contentJson Json
+  mediaJson   Json
+  buttonsJson Json?
+  authorId    BigInt
+  author      User     @relation(fields: [authorId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([authorId])
+}
+
 model User {
   id         BigInt   @id @default(autoincrement())
   telegramId BigInt   @unique // Telegram user id (exceeds int32)
@@ -51,6 +65,7 @@ model User {
   role       UserRole @default(EDITOR)
   locale     String   @default("en")
   posts      Post[]
+  templates  Template[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
