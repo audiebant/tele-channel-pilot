@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PostEditor } from "@/components/editor/PostEditor";
-import { MediaUploader } from "@/components/editor/MediaUploader";
+import { MediaGroupEditor } from "@/components/editor/MediaGroupEditor";
+import { InlineButtonEditor } from "@/components/editor/InlineButtonEditor";
 import { CharCounter } from "@/components/editor/CharCounter";
 import { MessagePreview } from "@/components/editor/MessagePreview";
 import { tiptapToPlainText } from "@/lib/telegram/html-serializer";
+import { cleanButtons, type ButtonDef, type MediaRef } from "@/lib/telegram/payload";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
-import type { MediaRef } from "@/lib/telegram/payload";
 
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 
@@ -15,15 +16,18 @@ export function EditClient({
   id,
   initialDoc,
   initialMedia,
+  initialButtons,
   initialStatus,
 }: {
   id: string;
   initialDoc: TiptapDoc;
   initialMedia: MediaRef[];
+  initialButtons: ButtonDef[][] | null;
   initialStatus: string;
 }) {
   const [doc, setDoc] = useState<TiptapDoc>(initialDoc ?? EMPTY_DOC);
   const [media, setMedia] = useState<MediaRef[]>(initialMedia ?? []);
+  const [buttons, setButtons] = useState<ButtonDef[][]>(initialButtons ?? []);
   const [status, setStatus] = useState(initialStatus);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -32,9 +36,18 @@ export function EditClient({
 
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const overLimit = tiptapToPlainText(doc).length === 0
-    ? false
-    : tiptapToPlainText(doc).length > (media.length > 0 ? 1024 : 4096);
+  const textLen = tiptapToPlainText(doc).length;
+  const limit = media.length > 0 ? 1024 : 4096;
+  const overLimit = textLen > limit;
+  const empty = textLen === 0 && media.length === 0;
+
+  function saveBody() {
+    return JSON.stringify({
+      contentJson: doc,
+      mediaJson: media,
+      buttonsJson: cleanButtons(buttons),
+    });
+  }
 
   // debounced autosave
   useEffect(() => {
@@ -46,7 +59,7 @@ export function EditClient({
         const res = await fetch(`/api/posts/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contentJson: doc, mediaJson: media }),
+          body: saveBody(),
         });
         if (res.ok) {
           dirty.current = false;
@@ -57,7 +70,8 @@ export function EditClient({
       }
     }, 800);
     return () => clearTimeout(timer.current);
-  }, [doc, media, id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, media, buttons, id]);
 
   // leave confirmation while unsaved
   useEffect(() => {
@@ -72,7 +86,7 @@ export function EditClient({
     await fetch(`/api/posts/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contentJson: doc, mediaJson: media }),
+      body: saveBody(),
     });
     dirty.current = false;
   }
@@ -105,17 +119,22 @@ export function EditClient({
 
         <div className="rounded-2xl border border-neutral-200 bg-white p-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-medium text-neutral-700">媒体</span>
+            <span className="text-sm font-medium text-neutral-700">媒体（相册）</span>
             <CharCounter doc={doc} hasMedia={media.length > 0} />
           </div>
-          <MediaUploader media={media} onChange={setMedia} />
+          <MediaGroupEditor media={media} onChange={setMedia} />
+        </div>
+
+        <div className="rounded-2xl border border-neutral-200 bg-white p-4">
+          <span className="mb-2 block text-sm font-medium text-neutral-700">Inline 按钮</span>
+          <InlineButtonEditor buttons={buttons} onChange={setButtons} />
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={publish}
-            disabled={publishing || overLimit}
+            disabled={publishing || overLimit || empty}
             className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             {publishing ? "发布中…" : "立即发布"}
@@ -130,21 +149,17 @@ export function EditClient({
         {publishMsg && (
           <div
             className={`rounded-lg p-3 text-sm ${
-              publishMsg.ok
-                ? "bg-green-50 text-green-700"
-                : "bg-red-50 text-red-600"
+              publishMsg.ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"
             }`}
           >
             {publishMsg.text}
           </div>
         )}
-        {overLimit && (
-          <p className="text-xs text-red-600">内容超出字数上限，无法发布。</p>
-        )}
+        {overLimit && <p className="text-xs text-red-600">内容超出字数上限，无法发布。</p>}
       </div>
 
       <div>
-        <MessagePreview doc={doc} media={media} />
+        <MessagePreview doc={doc} media={media} buttons={buttons} />
       </div>
     </div>
   );

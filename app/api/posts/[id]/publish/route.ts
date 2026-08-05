@@ -1,12 +1,12 @@
-// Publish a post immediately: build the send descriptor, fetch media bytes from
-// storage, call the thin Telegram client, then write a PostLog and flip status.
-// All error classification goes through lib/telegram/errors.ts.
+// Publish a post immediately: validate via buildSendDescriptor, fetch media
+// bytes from storage, call the thin Telegram client, then write a PostLog and
+// flip status. All error classification goes through lib/telegram/errors.ts.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
 import { getSendToken, getChatId } from "@/lib/telegram/config";
-import { buildSendDescriptor } from "@/lib/telegram/payload";
+import { buildSendDescriptor, type SendDescriptor } from "@/lib/telegram/payload";
 import {
   tgJson,
   tgForm,
@@ -53,25 +53,9 @@ export async function POST(
     return NextResponse.json({ error: built.message }, { status: 400 });
   }
 
-  const { method, fields, mediaKeys } = built.descriptor;
-
   let result: TgResponse<TgMessage>;
   try {
-    if (method === "sendMessage") {
-      result = await tgJson<TgMessage>(token, "sendMessage", fields);
-    } else if (method === "sendPhoto") {
-      const obj = await getStorage().get(mediaKeys[0]);
-      const form = new FormData();
-      for (const [k, v] of Object.entries(fields)) form.append(k, v);
-      form.append(
-        "photo",
-        new Blob([obj.body], { type: obj.contentType ?? "image/jpeg" }),
-        "photo",
-      );
-      result = await tgForm<TgMessage>(token, "sendPhoto", form);
-    } else {
-      return NextResponse.json({ error: "暂不支持的发送方式" }, { status: 400 });
-    }
+    result = await executeSend(token, built.descriptor);
   } catch {
     const f = mapNetworkError();
     await markFailed(id, f.message, "network error");
@@ -80,11 +64,7 @@ export async function POST(
 
   if (!result.ok) {
     const f = mapTelegramError(result);
-    await markFailed(
-      id,
-      f.message,
-      `[${result.error_code}] ${result.description}`,
-    );
+    await markFailed(id, f.message, `[${result.error_code}] ${result.description}`);
     if (f.kind === "channel" || f.kind === "token") {
       await prisma.botConfig
         .update({ where: { id: 1 }, data: { verifiedStatus: "INVALID", lastError: f.message } })
@@ -93,12 +73,16 @@ export async function POST(
     return NextResponse.json({ error: f.message }, { status: 400 });
   }
 
-  const messageId = result.result.message_id;
+  // sendMediaGroup returns an array of messages; the first message_id is the handle.
+  const messageId = Array.isArray(result.result)
+    ? result.result[0]?.message_id
+    : result.result.message_id;
+
   await prisma.post.update({
     where: { id },
     data: {
       status: "PUBLISHED",
-      telegramMessageId: messageId,
+      telegramMessageId: messageId ?? null,
       publishedAt: new Date(),
     },
   });
@@ -106,7 +90,62 @@ export async function POST(
     data: { postId: id, action: "PUBLISH", outcome: "SUCCESS" },
   });
 
-  return NextResponse.json({ ok: true, messageId });
+  return NextResponse.json({ ok: true, messageId: messageId ?? null });
+}
+
+/** Build + dispatch the actual Telegram request for a descriptor. */
+async function executeSend(
+  token: string,
+  d: SendDescriptor,
+): Promise<TgResponse<TgMessage>> {
+  if (d.method === "sendMessage") {
+    return tgJson<TgMessage>(token, "sendMessage", {
+      chat_id: d.chatId,
+      text: d.html,
+      parse_mode: "HTML",
+      ...(d.replyMarkup ? { reply_markup: d.replyMarkup } : {}),
+    });
+  }
+
+  // All media methods are multipart.
+  const form = new FormData();
+  form.append("chat_id", d.chatId);
+  form.append("parse_mode", "HTML");
+  if (d.hasText) form.append("caption", d.html);
+  if (d.replyMarkup) form.append("reply_markup", d.replyMarkup);
+
+  if (d.method === "sendPhoto" || d.method === "sendVideo") {
+    const isVideo = d.method === "sendVideo";
+    const obj = await getStorage().get(d.media[0].key);
+    form.append(
+      isVideo ? "video" : "photo",
+      new Blob([obj.body], { type: obj.contentType ?? (isVideo ? "video/mp4" : "image/jpeg") }),
+      isVideo ? "video" : "photo",
+    );
+    return tgForm<TgMessage>(token, d.method, form);
+  }
+
+  // sendMediaGroup: attach each file, reference via attach://<name>, caption on first.
+  const storage = getStorage();
+  const items = await Promise.all(
+    d.media.map(async (m, i) => {
+      const fieldName = `f${i}`;
+      const obj = await storage.get(m.key);
+      form.append(
+        fieldName,
+        new Blob([obj.body], { type: obj.contentType ?? "image/jpeg" }),
+        fieldName,
+      );
+      return {
+        type: m.type === "video" ? "video" : "photo",
+        media: `attach://${fieldName}`,
+        parse_mode: "HTML",
+        ...(i === 0 && d.hasText ? { caption: d.html } : {}),
+      };
+    }),
+  );
+  form.append("media", JSON.stringify(items));
+  return tgForm<TgMessage>(token, "sendMediaGroup", form);
 }
 
 async function markFailed(id: bigint, message: string, raw: string) {

@@ -8,66 +8,108 @@ const doc = (t: string): TiptapDoc => ({
 });
 const emptyDoc: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 const img = (key: string) => ({ key, type: "image" as const });
+const vid = (key: string) => ({ key, type: "video" as const });
+
+const opts = (overrides: Partial<Parameters<typeof buildSendDescriptor>[0]> = {}) =>
+  ({
+    doc: doc("hi"),
+    media: [],
+    buttons: null,
+    chatId: "-100",
+    ...overrides,
+  }) as Parameters<typeof buildSendDescriptor>[0];
 
 describe("buildSendDescriptor — text only", () => {
-  it("routes to sendMessage with HTML parse_mode", () => {
-    const r = buildSendDescriptor({ doc: doc("hi"), media: [], buttons: null, chatId: "-100" });
+  it("routes to sendMessage", () => {
+    const r = buildSendDescriptor(opts({ doc: doc("hi") }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.descriptor.method).toBe("sendMessage");
-    expect(r.descriptor.fields).toEqual({ chat_id: "-100", text: "hi", parse_mode: "HTML" });
-    expect(r.descriptor.mediaKeys).toEqual([]);
+    expect(r.descriptor.html).toBe("hi");
+    expect(r.descriptor.hasText).toBe(true);
+    expect(r.descriptor.media).toEqual([]);
+    expect(r.descriptor.replyMarkup).toBeUndefined();
   });
 
   it("rejects empty content", () => {
-    const r = buildSendDescriptor({ doc: emptyDoc, media: [], buttons: null, chatId: "-100" });
-    expect(r.ok).toBe(false);
+    expect(buildSendDescriptor(opts({ doc: emptyDoc, media: [] })).ok).toBe(false);
   });
 
   it("rejects text over 4096", () => {
-    const r = buildSendDescriptor({ doc: doc("x".repeat(4097)), media: [], buttons: null, chatId: "-100" });
-    expect(r.ok).toBe(false);
+    expect(buildSendDescriptor(opts({ doc: doc("x".repeat(4097)) })).ok).toBe(false);
   });
 });
 
-describe("buildSendDescriptor — single image", () => {
+describe("buildSendDescriptor — single media", () => {
   it("routes to sendPhoto with caption when text present", () => {
-    const r = buildSendDescriptor({ doc: doc("cap"), media: [img("k1")], buttons: null, chatId: "-100" });
+    const r = buildSendDescriptor(opts({ media: [img("k1")] }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.descriptor.method).toBe("sendPhoto");
-    expect(r.descriptor.fields.caption).toBe("cap");
-    expect(r.descriptor.fields.parse_mode).toBe("HTML");
-    expect(r.descriptor.mediaKeys).toEqual(["k1"]);
+    expect(r.descriptor.hasText).toBe(true);
+    expect(r.descriptor.media).toEqual([{ key: "k1", type: "image" }]);
   });
 
-  it("omits caption when no text", () => {
-    const r = buildSendDescriptor({ doc: emptyDoc, media: [img("k1")], buttons: null, chatId: "-100" });
+  it("routes to sendVideo for a single video", () => {
+    const r = buildSendDescriptor(opts({ media: [vid("v1")] }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.descriptor.method).toBe("sendPhoto");
-    expect(r.descriptor.fields.caption).toBeUndefined();
+    expect(r.descriptor.method).toBe("sendVideo");
+  });
+
+  it("omits caption flag when no text", () => {
+    const r = buildSendDescriptor(opts({ doc: emptyDoc, media: [img("k1")] }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.descriptor.hasText).toBe(false);
   });
 
   it("rejects caption over 1024", () => {
-    const r = buildSendDescriptor({ doc: doc("x".repeat(1025)), media: [img("k1")], buttons: null, chatId: "-100" });
-    expect(r.ok).toBe(false);
+    expect(buildSendDescriptor(opts({ doc: doc("x".repeat(1025)), media: [img("k1")] })).ok).toBe(false);
   });
 });
 
-describe("buildSendDescriptor — albums & limits (M1 gates)", () => {
-  it("rejects multi-image albums (M1)", () => {
-    const r = buildSendDescriptor({ doc: doc("a"), media: [img("k1"), img("k2")], buttons: null, chatId: "-100" });
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.message).toMatch(/相册/);
+describe("buildSendDescriptor — albums & limits", () => {
+  it("routes 2 images to sendMediaGroup", () => {
+    const r = buildSendDescriptor(opts({ media: [img("k1"), img("k2")] }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.descriptor.method).toBe("sendMediaGroup");
+    expect(r.descriptor.media).toHaveLength(2);
+  });
+
+  it("routes a mixed photo/video group to sendMediaGroup", () => {
+    const r = buildSendDescriptor(opts({ media: [img("k1"), vid("v1"), img("k2")] }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.descriptor.method).toBe("sendMediaGroup");
+    expect(r.descriptor.media).toHaveLength(3);
   });
 
   it("rejects more than 10 media", () => {
     const media = Array.from({ length: 11 }, (_, i) => img(`k${i}`));
-    const r = buildSendDescriptor({ doc: doc("a"), media, buttons: null, chatId: "-100" });
+    const r = buildSendDescriptor(opts({ media }));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.message).toMatch(/超出上限/);
+  });
+});
+
+describe("buildSendDescriptor — buttons", () => {
+  it("attaches reply_markup when buttons are present", () => {
+    const r = buildSendDescriptor(
+      opts({ buttons: [[{ text: "Open", url: "https://t.me" }]] }),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.descriptor.replyMarkup).toContain('"inline_keyboard"');
+    expect(r.descriptor.replyMarkup).toContain("Open");
+  });
+
+  it("treats an empty buttons array as no buttons", () => {
+    const r = buildSendDescriptor(opts({ buttons: [] }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.descriptor.replyMarkup).toBeUndefined();
   });
 });

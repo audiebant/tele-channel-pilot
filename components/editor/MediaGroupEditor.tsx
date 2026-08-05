@@ -1,0 +1,160 @@
+"use client";
+
+import { useRef, useState } from "react";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  rectSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import type { MediaRef } from "@/lib/telegram/payload";
+import { MEDIA_MAX } from "@/lib/telegram/constraints";
+
+export function MediaGroupEditor({
+  media,
+  onChange,
+}: {
+  media: MediaRef[];
+  onChange: (m: MediaRef[]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  async function addFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    if (media.length + files.length > MEDIA_MAX) {
+      setError(`最多 ${MEDIA_MAX} 个媒体`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const added: MediaRef[] = [];
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) continue;
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch("/api/media/upload", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "上传失败");
+        added.push({ key: data.key, type: data.type === "video" ? "video" : "image" });
+      }
+      onChange([...media, ...added]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "上传失败");
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const from = media.findIndex((m) => m.key === active.id);
+    const to = media.findIndex((m) => m.key === over.id);
+    if (from < 0 || to < 0) return;
+    onChange(arrayMove(media, from, to));
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <SortableContext items={media.map((m) => m.key)} strategy={rectSortingStrategy}>
+            {media.map((m) => (
+              <SortableItem
+                key={m.key}
+                item={m}
+                onRemove={() => onChange(media.filter((x) => x.key !== m.key))}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+      </div>
+
+      {media.length < MEDIA_MAX && (
+        <label className="mt-2 inline-block cursor-pointer rounded-lg border border-dashed border-neutral-300 px-4 py-2 text-sm text-neutral-500 hover:bg-neutral-50">
+          {busy ? "上传中…" : `+ 添加媒体（最多 ${MEDIA_MAX}，可多选）`}
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            className="hidden"
+            onChange={(e) => addFiles(e.target.files)}
+          />
+        </label>
+      )}
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      <p className="mt-1 text-xs text-neutral-400">
+        拖拽 ⠿ 排序；多图将以相册（media group）发送。
+      </p>
+    </div>
+  );
+}
+
+function SortableItem({
+  item,
+  onRemove,
+}: {
+  item: MediaRef;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: item.key });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="relative h-24 w-24 overflow-hidden rounded border border-neutral-300"
+    >
+      {item.type === "image" ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={`/api/media/file?key=${encodeURIComponent(item.key)}`}
+          alt=""
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-neutral-900 text-xs text-white">
+          VIDEO
+        </div>
+      )}
+      <button
+        {...attributes}
+        {...listeners}
+        className="absolute left-1 top-1 cursor-grab rounded bg-white/80 px-1 text-xs active:cursor-grabbing"
+        title="拖拽排序"
+      >
+        ⠿
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="absolute right-1 top-1 rounded bg-white/80 px-1 text-xs text-red-600"
+        title="移除"
+      >
+        ×
+      </button>
+    </div>
+  );
+}

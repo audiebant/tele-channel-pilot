@@ -3,7 +3,7 @@ import { currentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { EditClient } from "@/components/EditClient";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
-import type { MediaRef } from "@/lib/telegram/payload";
+import type { MediaRef, ButtonDef } from "@/lib/telegram/payload";
 
 export default async function EditPage({
   params,
@@ -29,6 +29,7 @@ export default async function EditPage({
           id={post.id.toString()}
           initialDoc={post.contentJson as unknown as TiptapDoc}
           initialMedia={post.mediaJson as unknown as MediaRef[]}
+          initialButtons={post.buttonsJson as unknown as ButtonDef[][] | null}
           initialStatus={post.status}
         />
       </div>

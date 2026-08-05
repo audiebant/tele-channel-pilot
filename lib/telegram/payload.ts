@@ -1,7 +1,7 @@
-// Send-method routing + parameter building (the service layer).
-// Decides which Telegram method to call based on media COUNT (no type
-// discrimination) and assembles the request fields. Media bytes are fetched
-// by the route from storage at publish time; this module only names the keys.
+// Send-method routing + validation (the service layer). Decides which Telegram
+// method to call based on media COUNT and type, renders the HTML, and assembles
+// a clean descriptor. Fetching bytes + building the actual multipart/JSON
+// request is the route's job — this module knows nothing about HTTP.
 
 import {
   tiptapToHtml,
@@ -19,25 +19,26 @@ export interface ButtonDef {
   url: string;
 }
 
-export type SendMethod = "sendMessage" | "sendPhoto" | "sendMediaGroup";
+export type SendMethod =
+  | "sendMessage"
+  | "sendPhoto"
+  | "sendVideo"
+  | "sendMediaGroup";
 
 export interface SendDescriptor {
   method: SendMethod;
-  /** Form/JSON fields (without the file payload). */
-  fields: Record<string, string>;
-  /** MinIO object keys the route must fetch and attach. */
-  mediaKeys: string[];
+  chatId: string;
+  /** Rendered Telegram HTML (message text, or caption when media is present). */
+  html: string;
+  hasText: boolean;
+  media: MediaRef[];
+  /** JSON string of {inline_keyboard: ...} when buttons are present. */
+  replyMarkup?: string;
 }
 
-export interface BuildOk {
-  ok: true;
-  descriptor: SendDescriptor;
-}
-export interface BuildErr {
-  ok: false;
-  message: string;
-}
-export type BuildResult = BuildOk | BuildErr;
+export type BuildResult =
+  | { ok: true; descriptor: SendDescriptor }
+  | { ok: false; message: string };
 
 export function buildSendDescriptor(opts: {
   doc: TiptapDoc;
@@ -53,43 +54,46 @@ export function buildSendDescriptor(opts: {
 
   const html = tiptapToHtml(doc);
   const textLen = tiptapToPlainText(doc).length;
-  const replyMarkup = buttons
-    ? JSON.stringify({ inline_keyboard: buttons })
-    : undefined;
+  const hasText = textLen > 0;
+  const replyMarkup =
+    buttons && buttons.length > 0
+      ? JSON.stringify({ inline_keyboard: buttons })
+      : undefined;
 
   // No media -> plain text message.
   if (media.length === 0) {
-    if (textLen === 0) return { ok: false, message: "内容不能为空" };
+    if (!hasText) return { ok: false, message: "内容不能为空" };
     if (textLen > TEXT_MAX) {
       return { ok: false, message: `纯文本超过 ${TEXT_MAX} 字符上限` };
     }
-    const fields: Record<string, string> = {
-      chat_id: chatId,
-      text: html,
-      parse_mode: "HTML",
-    };
-    if (replyMarkup) fields.reply_markup = replyMarkup;
     return {
       ok: true,
-      descriptor: { method: "sendMessage", fields, mediaKeys: [] },
+      descriptor: { method: "sendMessage", chatId, html, hasText, media: [], replyMarkup },
     };
   }
 
-  // With media -> caption (only when there is text).
-  if (textLen > CAPTION_MAX) {
-    return { ok: false, message: `图片说明超过 ${CAPTION_MAX} 字符上限` };
+  // With media -> caption limit applies.
+  if (hasText && textLen > CAPTION_MAX) {
+    return { ok: false, message: `媒体说明超过 ${CAPTION_MAX} 字符上限` };
   }
-  const fields: Record<string, string> = { chat_id: chatId, parse_mode: "HTML" };
-  if (textLen > 0) fields.caption = html;
-  if (replyMarkup) fields.reply_markup = replyMarkup;
 
   if (media.length === 1) {
-    return {
-      ok: true,
-      descriptor: { method: "sendPhoto", fields, mediaKeys: [media[0].key] },
-    };
+    const method: SendMethod = media[0].type === "video" ? "sendVideo" : "sendPhoto";
+    return { ok: true, descriptor: { method, chatId, html, hasText, media, replyMarkup } };
   }
 
-  // Multi-image albums arrive in M2.
-  return { ok: false, message: "多图相册尚未支持（将在后续版本提供）" };
+  // 2..10 -> album (Telegram allows mixed photo/video in a media group).
+  return {
+    ok: true,
+    descriptor: { method: "sendMediaGroup", chatId, html, hasText, media, replyMarkup },
+  };
+}
+
+/** Drop empty buttons/rows so we never send a degenerate inline_keyboard. */
+export function cleanButtons(b: ButtonDef[][] | null): ButtonDef[][] | null {
+  if (!b) return null;
+  const cleaned = b
+    .map((row) => row.filter((x) => x.text.trim() && x.url.trim()))
+    .filter((row) => row.length > 0);
+  return cleaned.length > 0 ? cleaned : null;
 }

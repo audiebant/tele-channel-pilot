@@ -29,6 +29,7 @@ export async function GET(
     status: post.status,
     contentJson: post.contentJson,
     mediaJson: post.mediaJson,
+    buttonsJson: post.buttonsJson,
     telegramMessageId: post.telegramMessageId?.toString() ?? null,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
@@ -37,7 +38,13 @@ export async function GET(
 
 const PutBody = z.object({
   contentJson: z.unknown(),
-  mediaJson: z.array(z.object({ key: z.string(), type: z.enum(["image", "video"]) })).optional(),
+  mediaJson: z
+    .array(z.object({ key: z.string(), type: z.enum(["image", "video"]) }))
+    .optional(),
+  buttonsJson: z
+    .array(z.array(z.object({ text: z.string(), url: z.string() })))
+    .nullable()
+    .optional(),
 });
 
 export async function PUT(
@@ -62,6 +69,9 @@ export async function PUT(
   }
   if (parsed.data.mediaJson !== undefined) {
     data.mediaJson = parsed.data.mediaJson as Prisma.InputJsonValue;
+  }
+  if (parsed.data.buttonsJson !== undefined) {
+    data.buttonsJson = parsed.data.buttonsJson as Prisma.InputJsonValue;
   }
 
   await prisma.post.update({ where: { id }, data });
