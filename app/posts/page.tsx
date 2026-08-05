@@ -72,9 +72,14 @@ export default async function PostsPage({
           <div className="flex items-center gap-3 text-sm">
             <span className="text-neutral-500">{user.name}</span>
             {user.role === "ADMIN" && (
-              <Link href="/settings/bot" className="text-neutral-600 hover:underline">
-                Bot 设置
-              </Link>
+              <>
+                <Link href="/settings/bot" className="text-neutral-600 hover:underline">
+                  Bot 设置
+                </Link>
+                <Link href="/settings/users" className="text-neutral-600 hover:underline">
+                  用户
+                </Link>
+              </>
             )}
             <form action={logout}>
               <button type="submit" className="text-neutral-500 hover:underline">
