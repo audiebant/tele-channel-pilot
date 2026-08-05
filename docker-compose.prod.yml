@@ -1,0 +1,102 @@
+# Production stack: app + Postgres + MinIO + one-shot migration + per-minute cron.
+#   cp .env.production.example .env.production  # then edit secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tele}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-tele}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tele} -d ${POSTGRES_DB:-tele}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-tele}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  minio-init:
+    image: quay.io/minio/mc:latest
+    depends_on:
+      minio: { condition: service_healthy }
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-tele} ${S3_SECRET_KEY} &&
+      mc mb --ignore-existing local/${S3_BUCKET:-tele-media}
+      "
+
+  # one-shot: apply Prisma migrations before the app starts
+  migrate:
+    build:
+      context: .
+      target: builder
+      args:
+        NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: ${NEXT_PUBLIC_TELEGRAM_BOT_USERNAME}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tele}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tele}?schema=public
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: ${NEXT_PUBLIC_TELEGRAM_BOT_USERNAME}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tele}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tele}?schema=public
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      CRON_SECRET: ${CRON_SECRET}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-tele-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-tele}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      MEDIA_STORAGE_DRIVER: s3
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    restart: unless-stopped
+
+  # publishes scheduled posts every minute via the app's cron endpoint
+  cron:
+    image: alpine:3.20
+    depends_on:
+      app: { condition: service_started }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache curl >/dev/null 2>&1
+        echo "* * * * * curl -fs -H 'x-cron-secret: ${CRON_SECRET}' http://app:3000/api/cron/publish-due-posts >> /var/log/cron.log 2>&1" > /etc/crontabs/root
+        crond -f -l 6
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  miniodata:

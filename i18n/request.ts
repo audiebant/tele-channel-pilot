@@ -1,13 +1,21 @@
 // Non-routing i18n: locale resolved per request from the `locale` cookie, then
 // Accept-Language, then default zh. No /[locale] path segment — existing routes
 // stay where they are.
+//
+// Messages are imported STATICALLY (not via dynamic import) so Next's
+// `output: "standalone"` bundler traces them into the server bundle.
 
 import { getRequestConfig } from "next-intl/server";
 import { headers } from "next/headers";
+import zh from "../messages/zh.json";
+import en from "../messages/en.json";
+import ru from "../messages/ru.json";
 
 const SUPPORTED = ["zh", "en", "ru"] as const;
 const DEFAULT = "zh";
 type Locale = (typeof SUPPORTED)[number];
+
+const MESSAGES = { zh, en, ru };
 
 function isSupported(v: string): v is Locale {
   return (SUPPORTED as readonly string[]).includes(v);
@@ -36,10 +44,7 @@ export default getRequestConfig(async () => {
     }
   }
 
-  return {
-    locale,
-    messages: (await import(`../messages/${locale}.json`)).default,
-  };
+  return { locale, messages: MESSAGES[locale] };
 });
 
 export { SUPPORTED, DEFAULT };
