@@ -1,0 +1,45 @@
+// Persists the result of a publish attempt: flips Post status + writes PostLog.
+// Shared by the synchronous publish route, retry, and the cron worker so the
+// success/failure bookkeeping is defined in exactly one place.
+
+import { prisma } from "@/lib/prisma";
+import type { PublishOutcome } from "@/lib/telegram/publish";
+
+export async function settlePublish(id: bigint, outcome: PublishOutcome): Promise<void> {
+  if (outcome.ok) {
+    await prisma.post.update({
+      where: { id },
+      data: {
+        status: "PUBLISHED",
+        telegramMessageId: outcome.messageId ?? null,
+        publishedAt: new Date(),
+      },
+    });
+    await prisma.postLog.create({
+      data: { postId: id, action: "PUBLISH", outcome: "SUCCESS" },
+    });
+    return;
+  }
+
+  const message = outcome.error?.message ?? "发布失败";
+  await prisma.post.update({
+    where: { id },
+    data: { status: "FAILED", attempts: { increment: 1 } },
+  });
+  await prisma.postLog.create({
+    data: {
+      postId: id,
+      action: "PUBLISH",
+      outcome: "FAILURE",
+      errorMessage: message,
+      rawError: outcome.rawError,
+    },
+  });
+
+  // A bad channel or token invalidates the binding so the UI prompts re-binding.
+  if (outcome.error?.kind === "channel" || outcome.error?.kind === "token") {
+    await prisma.botConfig
+      .update({ where: { id: 1 }, data: { verifiedStatus: "INVALID", lastError: message } })
+      .catch(() => {});
+  }
+}

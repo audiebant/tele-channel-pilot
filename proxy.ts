@@ -18,6 +18,12 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Cron endpoints are invoked by an external scheduler with x-cron-secret;
+  // they have no session cookie and authenticate themselves in-route.
+  if (pathname.startsWith("/api/cron")) {
+    return NextResponse.next();
+  }
+
   const token = req.cookies.get("session")?.value;
   const user = token ? await verifyToken(token) : null;
 

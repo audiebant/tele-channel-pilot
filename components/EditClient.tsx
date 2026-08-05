@@ -18,21 +18,24 @@ export function EditClient({
   initialMedia,
   initialButtons,
   initialStatus,
+  initialScheduledAt,
 }: {
   id: string;
   initialDoc: TiptapDoc;
   initialMedia: MediaRef[];
   initialButtons: ButtonDef[][] | null;
   initialStatus: string;
+  initialScheduledAt: string | null;
 }) {
   const [doc, setDoc] = useState<TiptapDoc>(initialDoc ?? EMPTY_DOC);
   const [media, setMedia] = useState<MediaRef[]>(initialMedia ?? []);
   const [buttons, setButtons] = useState<ButtonDef[][]>(initialButtons ?? []);
   const [status, setStatus] = useState(initialStatus);
+  const [scheduledAt, setScheduledAt] = useState(initialScheduledAt?.slice(0, 16) ?? "");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
-  const [publishMsg, setPublishMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -73,7 +76,6 @@ export function EditClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, media, buttons, id]);
 
-  // leave confirmation while unsaved
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
       if (dirty.current) e.preventDefault();
@@ -91,24 +93,29 @@ export function EditClient({
     dirty.current = false;
   }
 
-  async function publish() {
-    setPublishing(true);
-    setPublishMsg(null);
+  async function call(method: "publish" | "retry" | "retract" | "schedule", body?: unknown) {
+    setBusy(true);
+    setMsg(null);
     try {
-      await saveNow();
-      const res = await fetch(`/api/posts/${id}/publish`, { method: "POST" });
+      if (method === "publish" || method === "retry") await saveNow();
+      const res = await fetch(`/api/posts/${id}/${method}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : "{}",
+      });
       const data = await res.json();
       if (res.ok) {
-        setStatus("PUBLISHED");
-        setPublishMsg({ ok: true, text: "发布成功" });
+        if (method === "publish" || method === "retry") setStatus("PUBLISHED");
+        if (method === "retract") setStatus("DRAFT");
+        if (method === "schedule") setStatus("SCHEDULED");
+        setMsg({ ok: true, text: data.ok ? actionLabel(method) + "成功" : "" });
       } else {
-        setStatus("FAILED");
-        setPublishMsg({ ok: false, text: data.error ?? "发布失败" });
+        setMsg({ ok: false, text: data.error ?? "操作失败" });
       }
     } catch {
-      setPublishMsg({ ok: false, text: "网络错误，请稍后重试" });
+      setMsg({ ok: false, text: "网络错误，请稍后重试" });
     } finally {
-      setPublishing(false);
+      setBusy(false);
     }
   }
 
@@ -133,26 +140,65 @@ export function EditClient({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={publish}
-            disabled={publishing || overLimit || empty}
+            onClick={() => call("publish")}
+            disabled={busy || overLimit || empty}
             className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
-            {publishing ? "发布中…" : "立即发布"}
+            立即发布
           </button>
-          {saving && <span className="text-xs text-neutral-400">保存中…</span>}
-          {!saving && savedAt && (
-            <span className="text-xs text-neutral-400">已保存 {savedAt}</span>
+          {status === "FAILED" && (
+            <button
+              type="button"
+              onClick={() => call("retry")}
+              disabled={busy}
+              className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
+            >
+              重试
+            </button>
           )}
+          {status === "PUBLISHED" && (
+            <button
+              type="button"
+              onClick={() => call("retract")}
+              disabled={busy}
+              className="rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 disabled:opacity-40"
+            >
+              从频道撤回
+            </button>
+          )}
+          {saving && <span className="text-xs text-neutral-400">保存中…</span>}
+          {!saving && savedAt && <span className="text-xs text-neutral-400">已保存 {savedAt}</span>}
           <span className="text-xs text-neutral-400">状态：{status}</span>
+          <a href={`/posts/${id}/history`} className="ml-auto text-xs text-neutral-500 hover:underline">
+            历史
+          </a>
         </div>
 
-        {publishMsg && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-4">
+          <input
+            type="datetime-local"
+            value={scheduledAt}
+            onChange={(e) => setScheduledAt(e.target.value)}
+            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900"
+          />
+          <button
+            type="button"
+            onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
+            disabled={busy || !scheduledAt || empty}
+            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
+          >
+            定时发布
+          </button>
+          <span className="text-xs text-neutral-400">由 cron 每分钟轮询到期后发送</span>
+        </div>
+
+        {msg && (
           <div
             className={`rounded-lg p-3 text-sm ${
-              publishMsg.ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"
+              msg.ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"
             }`}
           >
-            {publishMsg.text}
+            {msg.text}
           </div>
         )}
         {overLimit && <p className="text-xs text-red-600">内容超出字数上限，无法发布。</p>}
@@ -163,4 +209,14 @@ export function EditClient({
       </div>
     </div>
   );
+}
+
+function actionLabel(method: string): string {
+  switch (method) {
+    case "publish": return "发布";
+    case "retry": return "重试";
+    case "retract": return "撤回";
+    case "schedule": return "排期";
+    default: return "操作";
+  }
 }

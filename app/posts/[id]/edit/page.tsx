@@ -31,6 +31,7 @@ export default async function EditPage({
           initialMedia={post.mediaJson as unknown as MediaRef[]}
           initialButtons={post.buttonsJson as unknown as ButtonDef[][] | null}
           initialStatus={post.status}
+          initialScheduledAt={post.scheduledAt?.toISOString() ?? null}
         />
       </div>
     </main>
