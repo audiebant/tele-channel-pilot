@@ -1,28 +1,32 @@
-// Resolves the active bot token + chat id.
+// Resolves the login-bot token and per-channel bindings.
 //
-// Bootstrap rule: until the admin binds the bot via /settings/bot, the token
-// is read from TELEGRAM_BOT_TOKEN (needed to verify the very first login, when
-// no BotConfig row exists yet). After binding, the DB token (decrypted) is the
-// sole source of truth — the env var becomes inert, so there is no drift.
+// Login verification uses the single login bot (TELEGRAM_BOT_TOKEN env) — the
+// Telegram Login Widget is for one bot. Publishing uses each Post's target
+// channel binding (BotConfig row), which carries its own bot token + chat id.
 
 import { prisma } from "@/lib/prisma";
 import { decryptToken } from "@/lib/crypto";
 
-/** Token used to verify Telegram Login Widget hashes. */
+export interface ResolvedChannel {
+  id: number;
+  label: string;
+  token: string;
+  chatId: string;
+}
+
+/** Token used to verify Telegram Login Widget hashes (the login bot). */
 export async function getAuthToken(): Promise<string | null> {
-  const cfg = await prisma.botConfig.findUnique({ where: { id: 1 } });
-  if (cfg) return decryptToken(cfg.botTokenEnc);
   return process.env.TELEGRAM_BOT_TOKEN ?? null;
 }
 
-/** Token used to send messages (requires a bound BotConfig). */
-export async function getSendToken(): Promise<string | null> {
-  const cfg = await prisma.botConfig.findUnique({ where: { id: 1 } });
+/** Load a channel binding with its decrypted token. */
+export async function getChannel(id: number): Promise<ResolvedChannel | null> {
+  const cfg = await prisma.botConfig.findUnique({ where: { id } });
   if (!cfg) return null;
-  return decryptToken(cfg.botTokenEnc);
-}
-
-export async function getChatId(): Promise<string | null> {
-  const cfg = await prisma.botConfig.findUnique({ where: { id: 1 } });
-  return cfg?.chatId ?? null;
+  return {
+    id: cfg.id,
+    label: cfg.label,
+    token: decryptToken(cfg.botTokenEnc),
+    chatId: cfg.chatId,
+  };
 }

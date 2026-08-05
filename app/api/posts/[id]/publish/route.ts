@@ -1,11 +1,11 @@
-// Publish a post immediately.
+// Publish a post immediately to its target channel.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
-import { getSendToken, getChatId } from "@/lib/telegram/config";
 import { publishPost } from "@/lib/telegram/publish";
 import { settlePublish } from "@/lib/posts/settle";
+import { decryptToken } from "@/lib/crypto";
 
 export async function POST(
   _req: NextRequest,
@@ -15,31 +15,25 @@ export async function POST(
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const id = BigInt((await ctx.params).id);
 
-  const post = await prisma.post.findUnique({ where: { id } });
+  const post = await prisma.post.findUnique({ where: { id }, include: { channel: true } });
   if (!post || post.deletedAt) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
   if (user.role !== "ADMIN" && post.authorId !== BigInt(user.sub)) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-
-  const token = await getSendToken();
-  const chatId = await getChatId();
-  if (!token || !chatId) {
-    return NextResponse.json(
-      { error: "尚未绑定 Bot 与频道，请先在 /settings/bot 配置。" },
-      { status: 400 },
-    );
+  if (!post.channel) {
+    return NextResponse.json({ error: "请先选择目标频道" }, { status: 400 });
   }
 
   const outcome = await publishPost({
     contentJson: post.contentJson,
     mediaJson: post.mediaJson,
     buttonsJson: post.buttonsJson,
-    chatId,
-    token,
+    chatId: post.channel.chatId,
+    token: decryptToken(post.channel.botTokenEnc),
   });
-  await settlePublish(id, outcome);
+  await settlePublish(id, outcome, post.channelId);
 
   if (outcome.ok) {
     return NextResponse.json({ ok: true, messageId: outcome.messageId });

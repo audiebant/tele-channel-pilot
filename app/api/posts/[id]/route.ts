@@ -45,6 +45,7 @@ const PutBody = z.object({
     .array(z.array(z.object({ text: z.string(), url: z.string() })))
     .nullable()
     .optional(),
+  channelId: z.number().int().nullable().optional(),
 });
 
 export async function PUT(
@@ -72,6 +73,12 @@ export async function PUT(
   }
   if (parsed.data.buttonsJson !== undefined) {
     data.buttonsJson = parsed.data.buttonsJson as Prisma.InputJsonValue;
+  }
+  if (parsed.data.channelId !== undefined) {
+    data.channel =
+      parsed.data.channelId === null
+        ? { disconnect: true }
+        : { connect: { id: parsed.data.channelId } };
   }
 
   await prisma.post.update({ where: { id }, data });

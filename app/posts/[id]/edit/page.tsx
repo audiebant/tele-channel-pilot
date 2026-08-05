@@ -18,6 +18,11 @@ export default async function EditPage({
   if (!post || post.deletedAt) redirect("/posts");
   if (user.role !== "ADMIN" && post.authorId !== BigInt(user.sub)) redirect("/posts");
 
+  const channels = await prisma.botConfig.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, label: true },
+  });
+
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-10">
       <div className="mx-auto max-w-5xl">
@@ -27,11 +32,13 @@ export default async function EditPage({
         <h1 className="mt-2 mb-6 text-2xl font-semibold text-neutral-900">编辑内容</h1>
         <EditClient
           id={post.id.toString()}
+          channels={channels.map((c) => ({ id: c.id, label: c.label }))}
           initialDoc={post.contentJson as unknown as TiptapDoc}
           initialMedia={post.mediaJson as unknown as MediaRef[]}
           initialButtons={post.buttonsJson as unknown as ButtonDef[][] | null}
           initialStatus={post.status}
           initialScheduledAt={post.scheduledAt?.toISOString() ?? null}
+          initialChannelId={post.channelId}
         />
       </div>
     </main>

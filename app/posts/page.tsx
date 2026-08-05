@@ -60,7 +60,10 @@ export default async function PostsPage({
       ...(status ? { status: status as PostStatus } : {}),
     },
     orderBy: { createdAt: "desc" },
-    include: { author: { select: { name: true } } },
+    include: {
+      author: { select: { name: true } },
+      channel: { select: { label: true } },
+    },
     take: 100,
   });
 
@@ -73,8 +76,8 @@ export default async function PostsPage({
             <span className="text-neutral-500">{user.name}</span>
             {user.role === "ADMIN" && (
               <>
-                <Link href="/settings/bot" className="text-neutral-600 hover:underline">
-                  Bot 设置
+                <Link href="/settings/channels" className="text-neutral-600 hover:underline">
+                  频道
                 </Link>
                 <Link href="/settings/users" className="text-neutral-600 hover:underline">
                   用户
@@ -121,9 +124,9 @@ export default async function PostsPage({
               <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
                 <tr>
                   <th className="px-4 py-2 font-medium">状态</th>
+                  <th className="px-4 py-2 font-medium">频道</th>
                   <th className="px-4 py-2 font-medium">作者</th>
                   <th className="px-4 py-2 font-medium">更新时间</th>
-                  <th className="px-4 py-2 font-medium">摘要</th>
                   <th className="px-4 py-2"></th>
                 </tr>
               </thead>
@@ -135,11 +138,13 @@ export default async function PostsPage({
                         {p.status}
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-neutral-600">
+                      {p.channel?.label ?? <span className="text-neutral-400">未选择</span>}
+                    </td>
                     <td className="px-4 py-3 text-neutral-600">{p.author.name}</td>
                     <td className="px-4 py-3 text-neutral-500">
                       {p.updatedAt.toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 text-neutral-400">#{p.id.toString()}</td>
                     <td className="px-4 py-3 text-right">
                       <Link
                         href={`/posts/${p.id}/edit`}

@@ -5,7 +5,11 @@
 import { prisma } from "@/lib/prisma";
 import type { PublishOutcome } from "@/lib/telegram/publish";
 
-export async function settlePublish(id: bigint, outcome: PublishOutcome): Promise<void> {
+export async function settlePublish(
+  id: bigint,
+  outcome: PublishOutcome,
+  channelId: number | null,
+): Promise<void> {
   if (outcome.ok) {
     await prisma.post.update({
       where: { id },
@@ -36,10 +40,13 @@ export async function settlePublish(id: bigint, outcome: PublishOutcome): Promis
     },
   });
 
-  // A bad channel or token invalidates the binding so the UI prompts re-binding.
-  if (outcome.error?.kind === "channel" || outcome.error?.kind === "token") {
+  // A bad channel or token invalidates THAT channel binding so the UI flags it.
+  if (
+    (outcome.error?.kind === "channel" || outcome.error?.kind === "token") &&
+    channelId !== null
+  ) {
     await prisma.botConfig
-      .update({ where: { id: 1 }, data: { verifiedStatus: "INVALID", lastError: message } })
+      .update({ where: { id: channelId }, data: { verifiedStatus: "INVALID", lastError: message } })
       .catch(() => {});
   }
 }

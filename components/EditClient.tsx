@@ -12,24 +12,34 @@ import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 
+export interface ChannelOption {
+  id: number;
+  label: string;
+}
+
 export function EditClient({
   id,
+  channels,
   initialDoc,
   initialMedia,
   initialButtons,
   initialStatus,
   initialScheduledAt,
+  initialChannelId,
 }: {
   id: string;
+  channels: ChannelOption[];
   initialDoc: TiptapDoc;
   initialMedia: MediaRef[];
   initialButtons: ButtonDef[][] | null;
   initialStatus: string;
   initialScheduledAt: string | null;
+  initialChannelId: number | null;
 }) {
   const [doc, setDoc] = useState<TiptapDoc>(initialDoc ?? EMPTY_DOC);
   const [media, setMedia] = useState<MediaRef[]>(initialMedia ?? []);
   const [buttons, setButtons] = useState<ButtonDef[][]>(initialButtons ?? []);
+  const [channelId, setChannelId] = useState<number | null>(initialChannelId);
   const [status, setStatus] = useState(initialStatus);
   const [scheduledAt, setScheduledAt] = useState(initialScheduledAt?.slice(0, 16) ?? "");
   const [saving, setSaving] = useState(false);
@@ -43,12 +53,14 @@ export function EditClient({
   const limit = media.length > 0 ? 1024 : 4096;
   const overLimit = textLen > limit;
   const empty = textLen === 0 && media.length === 0;
+  const noChannel = channelId === null;
 
   function saveBody() {
     return JSON.stringify({
       contentJson: doc,
       mediaJson: media,
       buttonsJson: cleanButtons(buttons),
+      channelId,
     });
   }
 
@@ -74,7 +86,7 @@ export function EditClient({
     }, 800);
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, media, buttons, id]);
+  }, [doc, media, buttons, channelId, id]);
 
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
@@ -108,7 +120,7 @@ export function EditClient({
         if (method === "publish" || method === "retry") setStatus("PUBLISHED");
         if (method === "retract") setStatus("DRAFT");
         if (method === "schedule") setStatus("SCHEDULED");
-        setMsg({ ok: true, text: data.ok ? actionLabel(method) + "成功" : "" });
+        setMsg({ ok: true, text: actionLabel(method) + "成功" });
       } else {
         setMsg({ ok: false, text: data.error ?? "操作失败" });
       }
@@ -138,10 +150,25 @@ export function EditClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <label className="text-xs text-neutral-500">
+            目标频道
+            <select
+              value={channelId ?? ""}
+              onChange={(e) => setChannelId(e.target.value ? Number(e.target.value) : null)}
+              className="ml-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-sm outline-none focus:border-neutral-900"
+            >
+              <option value="">未选择</option>
+              {channels.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             onClick={() => call("publish")}
-            disabled={busy || overLimit || empty}
+            disabled={busy || overLimit || empty || noChannel}
             className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             立即发布
@@ -184,7 +211,7 @@ export function EditClient({
           <button
             type="button"
             onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
-            disabled={busy || !scheduledAt || empty}
+            disabled={busy || !scheduledAt || empty || noChannel}
             className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
           >
             定时发布
@@ -201,6 +228,7 @@ export function EditClient({
             {msg.text}
           </div>
         )}
+        {noChannel && <p className="text-xs text-amber-600">请先选择目标频道才能发布/排期。</p>}
         {overLimit && <p className="text-xs text-red-600">内容超出字数上限，无法发布。</p>}
       </div>
 
