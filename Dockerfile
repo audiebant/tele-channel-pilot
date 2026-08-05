@@ -1,7 +1,11 @@
 # syntax=docker/dockerfile:1
 
+# Base image is overridable for registries that mirror docker.io (build arg
+# NODE_IMAGE); see docker-compose.prod.yml IMAGE_REGISTRY.
+ARG NODE_IMAGE=node:22-alpine
+
 # ---- deps: install + generate Prisma client ----
-FROM node:22-alpine AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package*.json ./
 # schema must be present before `npm install`, whose postinstall runs
@@ -13,7 +17,7 @@ RUN npm install --no-audit --no-fund
 RUN npx prisma generate
 
 # ---- builder: compile the Next.js standalone bundle ----
-FROM node:22-alpine AS builder
+FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 # NEXT_PUBLIC_* are inlined into the client bundle at build time, so they must
@@ -27,7 +31,7 @@ COPY . .
 RUN npx prisma generate && npm run build
 
 # ---- runner: minimal standalone image ----
-FROM node:22-alpine AS runner
+FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

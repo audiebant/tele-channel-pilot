@@ -1,10 +1,14 @@
 # Production stack: app + Postgres + MinIO + one-shot migration + per-minute cron.
+# All images take an optional ${IMAGE_REGISTRY} prefix so they work behind a
+# Docker-Hub-blocking firewall (set IMAGE_REGISTRY in .env.production, e.g.
+# swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/ ). Leave empty for Docker Hub.
+#
 #   cp .env.production.example .env.production  # then edit secrets
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: ${IMAGE_REGISTRY}postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tele}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -19,6 +23,8 @@ services:
     restart: unless-stopped
 
   minio:
+    # quay.io is multi-arch (arm64+amd64) and reachable where Docker Hub isn't,
+    # so MinIO stays on quay rather than the docker.io mirror.
     image: quay.io/minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
@@ -49,6 +55,7 @@ services:
       context: .
       target: builder
       args:
+        NODE_IMAGE: ${IMAGE_REGISTRY}node:22-alpine
         NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: ${NEXT_PUBLIC_TELEGRAM_BOT_USERNAME}
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
     depends_on:
@@ -62,6 +69,7 @@ services:
     build:
       context: .
       args:
+        NODE_IMAGE: ${IMAGE_REGISTRY}node:22-alpine
         NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: ${NEXT_PUBLIC_TELEGRAM_BOT_USERNAME}
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
     depends_on:
@@ -86,14 +94,14 @@ services:
 
   # publishes scheduled posts every minute via the app's cron endpoint
   cron:
-    image: alpine:3.20
+    image: ${IMAGE_REGISTRY}alpine:3.20
     depends_on:
       app: { condition: service_started }
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         apk add --no-cache curl >/dev/null 2>&1
-        echo "* * * * * curl -fs -H 'x-cron-secret: ${CRON_SECRET}' http://app:3000/api/cron/publish-due-posts >> /var/log/cron.log 2>&1" > /etc/crontabs/root
+        echo "* * * * * curl -fs -X POST -H 'x-cron-secret: ${CRON_SECRET}' http://app:3000/api/cron/publish-due-posts >> /var/log/cron.log 2>&1" > /etc/crontabs/root
         crond -f -l 6
     restart: unless-stopped
 
