@@ -117,6 +117,9 @@ export default async function PostsPage({
           <Link href="/templates" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
             模板
           </Link>
+          <Link href="/stats" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
+            统计
+          </Link>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
