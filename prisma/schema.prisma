@@ -1,0 +1,106 @@
+// Channel Admin Web — Prisma schema
+// Flat jsonb columns (no PostBlock discriminated union): send-method routing
+// branches on media COUNT (0 -> sendMessage, 1 -> sendPhoto, >1 -> sendMediaGroup).
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+}
+
+enum BotVerified {
+  UNVERIFIED
+  VALID
+  INVALID
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  PUBLISHED
+  FAILED
+}
+
+enum LogAction {
+  BIND
+  PUBLISH
+  SCHEDULE
+  RETRACT
+  RETRY
+  DELETE
+}
+
+enum LogOutcome {
+  SUCCESS
+  FAILURE
+}
+
+model User {
+  id         BigInt   @id @default(autoincrement())
+  telegramId BigInt   @unique // Telegram user id (exceeds int32)
+  name       String
+  role       UserRole @default(EDITOR)
+  locale     String   @default("en")
+  posts      Post[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model BotConfig {
+  // singleton row, always id = 1
+  id             Int         @id @default(1)
+  botTokenEnc    Bytes       // AES-256-GCM encrypted bot token
+  chatId         String
+  channelTitle   String?
+  chatType       String?
+  memberCount    Int?
+  verifiedStatus BotVerified @default(UNVERIFIED)
+  lastError      String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model Post {
+  id                BigInt     @id @default(autoincrement())
+  authorId          BigInt
+  author            User       @relation(fields: [authorId], references: [id])
+  status            PostStatus @default(DRAFT)
+  contentJson       Json       // Tiptap doc — canonical source of text + formatting
+  mediaJson         Json       // [{ key, type, size }] MinIO object refs; [] = none
+  buttonsJson       Json?      // [[{ text, url }]] inline_keyboard; null = none (M2)
+  telegramMessageId BigInt?    // written back after successful publish
+  scheduledAt       DateTime?  // M2 scheduling
+  publishedAt       DateTime?
+  attempts          Int        @default(0)
+  deletedAt         DateTime?  // soft delete
+  logs              PostLog[]
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([authorId])
+  @@index([deletedAt])
+}
+
+model PostLog {
+  id           BigInt     @id @default(autoincrement())
+  postId       BigInt
+  post         Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  action       LogAction
+  outcome      LogOutcome
+  errorMessage String?    // user-friendly mapped message (lib/telegram/errors.ts)
+  rawError     String?    // raw Telegram error string for debugging
+  createdAt    DateTime   @default(now())
+
+  @@index([postId])
+  @@index([createdAt])
+}
