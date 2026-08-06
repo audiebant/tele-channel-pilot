@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -28,38 +28,69 @@ export function MediaGroupEditor({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  async function addFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    if (media.length + files.length > MEDIA_MAX) {
-      setError(`最多 ${MEDIA_MAX} 个媒体`);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const added: MediaRef[] = [];
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) continue;
-        const form = new FormData();
-        form.append("file", file);
-        const res = await fetch("/api/media/upload", { method: "POST", body: form });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "上传失败");
-        added.push({ key: data.key, type: data.type === "video" ? "video" : "image" });
+  // Upload a set of files (shared by picker, paste, and drag-drop).
+  const uploadFiles = useCallback(
+    async (files: File[]) => {
+      const images = files.filter(
+        (f) => f.type.startsWith("image/") || f.type.startsWith("video/"),
+      );
+      if (images.length === 0) return;
+      if (media.length + images.length > MEDIA_MAX) {
+        setError(`最多 ${MEDIA_MAX} 个媒体`);
+        return;
       }
-      onChange([...media, ...added]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "上传失败");
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
+      setBusy(true);
+      setError(null);
+      try {
+        const added: MediaRef[] = [];
+        for (const file of images) {
+          const form = new FormData();
+          form.append("file", file);
+          const res = await fetch("/api/media/upload", { method: "POST", body: form });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "上传失败");
+          added.push({ key: data.key, type: data.type === "video" ? "video" : "image" });
+        }
+        onChange([...media, ...added]);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "上传失败");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [media, onChange],
+  );
+
+  // Paste images from anywhere on the page (capture phase so we can intercept
+  // before the Tiptap editor would otherwise receive the image). Text pastes
+  // fall through to the editor normally.
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const files: File[] = [];
+      for (const it of Array.from(items)) {
+        if (it.kind === "file") {
+          const f = it.getAsFile();
+          if (f && (f.type.startsWith("image/") || f.type.startsWith("video/"))) {
+            files.push(f);
+          }
+        }
+      }
+      if (files.length === 0) return; // plain text/image-less paste: let it through
+      e.preventDefault();
+      e.stopPropagation();
+      void uploadFiles(files);
     }
-  }
+    document.addEventListener("paste", onPaste, true);
+    return () => document.removeEventListener("paste", onPaste, true);
+  }, [uploadFiles]);
 
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
@@ -70,9 +101,25 @@ export function MediaGroupEditor({
     onChange(arrayMove(media, from, to));
   }
 
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragOver(false);
+    if (e.dataTransfer.files.length > 0) void uploadFiles(Array.from(e.dataTransfer.files));
+  }
+
   return (
     <div>
-      <div className="flex flex-wrap gap-2">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+        className={`flex flex-wrap gap-2 rounded-lg p-2 transition-colors ${
+          dragOver ? "bg-neutral-100 ring-2 ring-neutral-300" : ""
+        }`}
+      >
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={media.map((m) => m.key)} strategy={rectSortingStrategy}>
             {media.map((m) => (
@@ -84,25 +131,35 @@ export function MediaGroupEditor({
             ))}
           </SortableContext>
         </DndContext>
+        {media.length === 0 && (
+          <p className="px-1 py-6 text-xs text-neutral-400">
+            可直接粘贴（Ctrl/⌘+V）或把图片拖到这里
+          </p>
+        )}
       </div>
 
-      {media.length < MEDIA_MAX && (
-        <label className="mt-2 inline-block cursor-pointer rounded-lg border border-dashed border-neutral-300 px-4 py-2 text-sm text-neutral-500 hover:bg-neutral-50">
-          {busy ? "上传中…" : `+ 添加媒体（最多 ${MEDIA_MAX}，可多选）`}
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/*,video/*"
-            multiple
-            className="hidden"
-            onChange={(e) => addFiles(e.target.files)}
-          />
-        </label>
-      )}
+      <div className="mt-2 flex items-center gap-3">
+        {media.length < MEDIA_MAX && (
+          <label className="inline-block cursor-pointer rounded-lg border border-dashed border-neutral-300 px-4 py-2 text-sm text-neutral-500 hover:bg-neutral-50">
+            {busy ? "上传中…" : `+ 添加媒体（最多 ${MEDIA_MAX}，可多选）`}
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                void uploadFiles(Array.from(e.target.files ?? []));
+                if (inputRef.current) inputRef.current.value = "";
+              }}
+            />
+          </label>
+        )}
+        <span className="text-xs text-neutral-400">
+          拖拽 ⠿ 排序；支持粘贴/拖入；多图以相册发送
+        </span>
+      </div>
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-      <p className="mt-1 text-xs text-neutral-400">
-        拖拽 ⠿ 排序；多图将以相册（media group）发送。
-      </p>
     </div>
   );
 }
