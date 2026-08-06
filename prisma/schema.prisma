@@ -37,6 +37,7 @@ enum LogAction {
   RETRACT
   RETRY
   DELETE
+  EDIT
 }
 
 enum LogOutcome {

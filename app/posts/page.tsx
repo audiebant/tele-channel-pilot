@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { currentUser } from "@/lib/auth/session";
-import { clearSessionCookie } from "@/lib/auth/session";
+import { currentUser, clearSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type { PostStatus } from "@prisma/client";
+import { ChannelFilter } from "@/components/ChannelFilter";
 
 const FILTERS: { key: PostStatus | "ALL"; label: string }[] = [
   { key: "ALL", label: "全部" },
@@ -47,25 +47,43 @@ async function logout() {
 export default async function PostsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; channel?: string }>;
 }) {
   const user = await currentUser();
   if (!user) redirect("/login");
 
-  const { status } = await searchParams;
-  const posts = await prisma.post.findMany({
-    where: {
-      deletedAt: null,
-      ...(user.role !== "ADMIN" ? { authorId: BigInt(user.sub) } : {}),
-      ...(status ? { status: status as PostStatus } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    include: {
-      author: { select: { name: true } },
-      channel: { select: { label: true } },
-    },
-    take: 100,
-  });
+  const { status, channel } = await searchParams;
+  const channelId = channel ? Number(channel) : null;
+
+  const [posts, channels] = await Promise.all([
+    prisma.post.findMany({
+      where: {
+        deletedAt: null,
+        ...(user.role !== "ADMIN" ? { authorId: BigInt(user.sub) } : {}),
+        ...(status ? { status: status as PostStatus } : {}),
+        ...(channelId ? { channelId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        author: { select: { name: true } },
+        channel: { select: { label: true } },
+      },
+      take: 100,
+    }),
+    prisma.botConfig.findMany({
+      select: { id: true, label: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+
+  // Status filter links preserve the active channel (and vice-versa).
+  const filterHref = (s: string) => {
+    const p = new URLSearchParams();
+    if (s !== "ALL") p.set("status", s);
+    if (channelId) p.set("channel", String(channelId));
+    const qs = p.toString();
+    return qs ? `/posts?${qs}` : "/posts";
+  };
 
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-10">
@@ -96,7 +114,7 @@ export default async function PostsPage({
           {FILTERS.map((f) => (
             <Link
               key={f.key}
-              href={f.key === "ALL" ? "/posts" : `/posts?status=${f.key}`}
+              href={filterHref(f.key)}
               className={`rounded-full px-3 py-1 text-sm ${
                 (status ?? "ALL") === f.key
                   ? "bg-neutral-900 text-white"
@@ -106,6 +124,7 @@ export default async function PostsPage({
               {f.label}
             </Link>
           ))}
+          <ChannelFilter channels={channels} current={channelId} status={status ?? null} />
           <form action={newPost} className="ml-auto">
             <button
               type="submit"
@@ -148,14 +167,9 @@ export default async function PostsPage({
                       {p.channel?.label ?? <span className="text-neutral-400">未选择</span>}
                     </td>
                     <td className="px-4 py-3 text-neutral-600">{p.author.name}</td>
-                    <td className="px-4 py-3 text-neutral-500">
-                      {p.updatedAt.toLocaleString()}
-                    </td>
+                    <td className="px-4 py-3 text-neutral-500">{p.updatedAt.toLocaleString()}</td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/posts/${p.id}/edit`}
-                        className="text-neutral-900 hover:underline"
-                      >
+                      <Link href={`/posts/${p.id}/edit`} className="text-neutral-900 hover:underline">
                         编辑
                       </Link>
                     </td>

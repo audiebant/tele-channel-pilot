@@ -12,10 +12,13 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const status = req.nextUrl.searchParams.get("status");
+  const channel = req.nextUrl.searchParams.get("channel");
+  const channelId = channel ? Number(channel) : null;
   const where: Prisma.PostWhereInput = {
     deletedAt: null,
     ...(user.role !== "ADMIN" ? { authorId: BigInt(user.sub) } : {}),
     ...(status ? { status: status as Prisma.EnumPostStatusFilter } : {}),
+    ...(channelId ? { channelId } : {}),
   };
 
   const posts = await prisma.post.findMany({

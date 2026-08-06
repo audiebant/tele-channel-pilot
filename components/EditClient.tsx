@@ -105,7 +105,10 @@ export function EditClient({
     dirty.current = false;
   }
 
-  async function call(method: "publish" | "retry" | "retract" | "schedule", body?: unknown) {
+  async function call(
+    method: "publish" | "retry" | "retract" | "schedule" | "edit-message",
+    body?: unknown,
+  ) {
     setBusy(true);
     setMsg(null);
     try {
@@ -211,6 +214,17 @@ export function EditClient({
           {status === "PUBLISHED" && (
             <button
               type="button"
+              onClick={() => call("edit-message")}
+              disabled={busy}
+              className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
+              title="原地修改 Telegram 上那条已发消息（message_id 不变）"
+            >
+              原地更新到频道
+            </button>
+          )}
+          {status === "PUBLISHED" && (
+            <button
+              type="button"
               onClick={() => call("retract")}
               disabled={busy}
               className="rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 disabled:opacity-40"
@@ -278,6 +292,7 @@ function actionLabel(method: string): string {
     case "retry": return "重试";
     case "retract": return "撤回";
     case "schedule": return "排期";
+    case "edit-message": return "原地更新";
     default: return "操作";
   }
 }
