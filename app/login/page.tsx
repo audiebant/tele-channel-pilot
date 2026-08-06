@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations, getLocale } from "next-intl/server";
 import { currentUser } from "@/lib/auth/session";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
+import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
 
 const ERROR_KEYS = ["invalid", "notwhitelisted", "notconfigured"] as const;
 
@@ -21,6 +22,7 @@ export default async function LoginPage({
 
   const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const devLogin = process.env.ALLOW_DEV_LOGIN === "true";
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-neutral-50 px-4">
@@ -35,19 +37,24 @@ export default async function LoginPage({
 
         <div className="mt-6 flex justify-center">
           {botUsername ? (
-            <script
-              async
-              src="https://telegram.org/js/telegram-widget.js?22"
-              data-telegram-login={botUsername}
-              data-size="large"
-              data-auth-url={`${appUrl}/api/auth/login`}
-              data-request-access="write"
-              data-lang={locale}
+            <TelegramLoginWidget
+              botUsername={botUsername}
+              authUrl={`${appUrl}/api/auth/login`}
+              lang={locale}
             />
           ) : (
             <p className="text-sm text-red-600">{t("botNotConfigured")}</p>
           )}
         </div>
+
+        {devLogin && (
+          <a
+            href="/api/auth/dev-login"
+            className="mt-6 block rounded-lg border border-neutral-200 px-3 py-2 text-center text-sm text-neutral-600 hover:bg-neutral-50"
+          >
+            开发模式登录（跳过 Telegram，以 ADMIN 身份进入）
+          </a>
+        )}
 
         {errorKey && (
           <p className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

@@ -5,7 +5,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyToken } from "@/lib/auth/jwt";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/api/auth/login", "/api/auth/logout"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/dev-login",
+]);
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

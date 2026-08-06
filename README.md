@@ -27,6 +27,14 @@ npm run db:migrate            # prisma migrate dev
 npm run dev
 ```
 
+> **Local login without the Telegram widget:** the Login Widget rejects the
+> `localhost` origin (Telegram requires a real domain via BotFather `/setdomain`).
+> For local dev you can bypass it — set `ALLOW_DEV_LOGIN="true"` in `.env`,
+> restart `npm run dev`, then open `/login` and click **开发模式登录** (or visit
+> `/api/auth/dev-login` directly). It mints an ADMIN session for
+> `ADMIN_TELEGRAM_ID`. The route is double-gated (`NODE_ENV !== production` AND
+> the flag) and returns 404 in production builds.
+
 Open http://localhost:3000 → log in with the admin Telegram account
 (`ADMIN_TELEGRAM_ID`) → bind the bot at `/settings/bot` → create a post at
 `/posts`. (In BotFather, `/setdomain` must allow your `NEXT_PUBLIC_APP_URL` host
