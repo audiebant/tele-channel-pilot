@@ -15,6 +15,10 @@ export function PostEditor({
   const editor = useEditor({
     extensions: buildEditorExtensions(),
     content: initialDoc,
+    // Explicit so Tiptap doesn't log its "immediatelyRender defaults to false"
+    // Next.js hint. false is the SSR-safe default (the editor hydrates rather
+    // than rendering immediately).
+    immediatelyRender: false,
     onUpdate: ({ editor }) => onUpdate(editor.getJSON() as TiptapDoc),
     editorProps: {
       attributes: {
