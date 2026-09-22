@@ -9,6 +9,8 @@ export interface NormalizedGroupMessage {
   text: string;
   /** Upstream message id (Telegram etc.); manual import has none. */
   externalId?: string;
+  /** Original import block / upstream payload, persisted for audit. */
+  raw?: unknown;
 }
 
 export interface GroupReportContext {

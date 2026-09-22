@@ -35,8 +35,8 @@ describe("parseManualImport — text path", () => {
     const r = parseManualImport("阿明\n今天这个模型怎么又改了\n又崩了一次\n\n小李\n正常", NOW);
     if (!r.ok) throw new Error(r.message);
     expect(r.messages).toEqual([
-      { sender: "阿明", sentAt: null, text: "今天这个模型怎么又改了\n又崩了一次" },
-      { sender: "小李", sentAt: null, text: "正常" },
+      { sender: "阿明", sentAt: null, text: "今天这个模型怎么又改了\n又崩了一次", raw: "阿明\n今天这个模型怎么又改了\n又崩了一次" },
+      { sender: "小李", sentAt: null, text: "正常", raw: "小李\n正常" },
     ]);
   });
 
@@ -64,7 +64,7 @@ describe("parseManualImport — text path", () => {
   it("single-line block yields sender with empty text", () => {
     const r = parseManualImport("阿明", NOW);
     if (!r.ok) throw new Error(r.message);
-    expect(r.messages[0]).toEqual({ sender: "阿明", sentAt: null, text: "" });
+    expect(r.messages[0]).toEqual({ sender: "阿明", sentAt: null, text: "", raw: "阿明" });
   });
 
   it("a bracket-prefixed but invalid JSON string falls through to text parsing", () => {

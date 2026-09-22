@@ -69,6 +69,7 @@ function parseJsonPath(data: unknown): ParseManualImportResult {
     sender: m.sender,
     sentAt: m.timestamp ? safeDate(m.timestamp) : null,
     text: m.text,
+    raw: m,
   }));
   return { ok: true, messages, raws: parsed.data };
 }
@@ -97,7 +98,7 @@ function parseTextPath(raw: string, now: Date): ParseManualImportResult {
     if (!sender) {
       return { ok: false, message: `存在缺少昵称的消息块：「${block.slice(0, 30)}…」` };
     }
-    messages.push({ sender, sentAt, text: rest.join("\n").trim() });
+    messages.push({ sender, sentAt, text: rest.join("\n").trim(), raw: block });
     raws.push({ kind: "text-block", block });
   }
   return { ok: true, messages, raws };
