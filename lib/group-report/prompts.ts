@@ -1,17 +1,14 @@
-// Prompt assembly for the group report pipeline (Phase 1: hardcoded v1;
-// Phase 3 makes these editable/versioned). The analysis prompt embeds the
-// exact JSON schema because the GLM endpoint only supports json_object mode,
-// not json_schema — the contract is enforced client-side in draft-constraints.
+// Built-in prompt defaults (the Phase-1 hardcoded behavior, now the fallback
+// and the v1 seed content). Active prompts live in GroupPromptVersion rows and
+// are resolved per run by prompt-config.ts — Phase 3 made them editable and
+// rollback-able without redeploying.
 
-import type { GroupReportContext, GroupReportDraft } from "./types";
-
-export const ANALYSIS_PROMPT_VERSION = "analysis-v1";
-export const IMAGE_PROMPT_VERSION = "image-v1";
+import type { GroupReportContext } from "./types";
 
 // glm-image accepts at most 1000 prompt characters.
 export const IMAGE_PROMPT_MAX = 1000;
 
-const ANALYSIS_SYSTEM = `你是"群报 GroupBrief"的聊天编辑。我会给你一段群聊记录。请整理成一份图文简报的结构化草稿。
+export const ANALYSIS_SYSTEM = `你是"群报 GroupBrief"的聊天编辑。我会给你一段群聊记录。请整理成一份图文简报的结构化草稿。
 
 只依据聊天记录，不编造事实；保留群友真实昵称；合并重复讨论，过滤纯表情、刷屏和无意义寒暄。
 
@@ -30,14 +27,11 @@ const ANALYSIS_SYSTEM = `你是"群报 GroupBrief"的聊天编辑。我会给你
 
 export function buildAnalysisMessages(
   ctx: GroupReportContext,
+  systemPrompt: string = ANALYSIS_SYSTEM,
 ): { role: "system" | "user"; content: string }[] {
   const statLine = `（共 ${ctx.messageCount} 条消息、${ctx.participantCount} 位群友参与）`;
   return [
-    { role: "system", content: ANALYSIS_SYSTEM },
+    { role: "system", content: systemPrompt },
     { role: "user", content: `【群聊记录】${statLine}\n${ctx.transcript}` },
   ];
-}
-
-export function buildImagePrompt(draft: GroupReportDraft): string {
-  return draft.imagePrompt.slice(0, IMAGE_PROMPT_MAX);
 }

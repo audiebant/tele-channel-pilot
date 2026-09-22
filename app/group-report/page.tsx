@@ -24,6 +24,7 @@ export default async function GroupReportPage({
 }) {
   const user = await currentUser();
   if (!user) redirect("/login");
+  const isAdmin = user.role === "ADMIN";
 
   const { status } = await searchParams;
   const reports = await prisma.groupReport.findMany({
@@ -38,9 +39,16 @@ export default async function GroupReportPage({
       <div className="mx-auto max-w-4xl space-y-6">
         <header className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold text-neutral-900">群报</h1>
-          <Link href="/posts" className="text-sm text-neutral-600 hover:underline">
-            ← 内容列表
-          </Link>
+          <div className="flex items-center gap-3 text-sm">
+            {isAdmin && (
+              <Link href="/group-report/prompts" className="text-neutral-600 hover:underline">
+                Prompt 版本
+              </Link>
+            )}
+            <Link href="/posts" className="text-neutral-600 hover:underline">
+              ← 内容列表
+            </Link>
+          </div>
         </header>
 
         <ImportForm />

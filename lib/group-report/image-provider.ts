@@ -4,12 +4,18 @@
 // caller. b64_json responses (OpenAI-style) are handled defensively.
 
 import { joinUrl, postJson, ProviderHttpError } from "./openai-compat";
+import {
+  assembleImagePrompt,
+  getActivePromptConfig,
+  imageOverridesFrom,
+  isValidImageTemplate,
+} from "./prompt-config";
 
 const GENERATE_TIMEOUT_MS = 240_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 export type ImageResult =
-  | { ok: true; bytes: Buffer; mimeType: string; model: string }
+  | { ok: true; bytes: Buffer; mimeType: string; model: string; prompt: string; promptVersion: string }
   | { ok: false; code: string; message: string };
 
 export type ParsedImageResponse =
@@ -43,27 +49,27 @@ export function extForMime(mimeType: string): string {
   return "bin";
 }
 
-function envConfig(): { ok: true; baseUrl: string; apiKey: string; model: string; size: string | null } | { ok: false; missing: string[] } {
+function envConfig(overrides: { model?: string; size?: string }) {
   const baseUrl = process.env.IMAGE_BASE_URL;
   const apiKey = process.env.IMAGE_API_KEY;
-  const model = process.env.IMAGE_MODEL;
+  const model = overrides.model ?? process.env.IMAGE_MODEL;
+  const size = overrides.size ?? process.env.IMAGE_SIZE?.trim() ?? null;
   const missing = [
     !baseUrl && "IMAGE_BASE_URL",
     !apiKey && "IMAGE_API_KEY",
-    !model && "IMAGE_MODEL",
+    !model && "IMAGE_MODEL（或 prompt 参数里的 model）",
   ].filter((v): v is string => v !== false);
-  if (missing.length > 0) return { ok: false, missing };
-  return {
-    ok: true,
-    baseUrl: baseUrl!,
-    apiKey: apiKey!,
-    model: model!,
-    size: process.env.IMAGE_SIZE?.trim() || null,
-  };
+  if (missing.length > 0) return { ok: false as const, missing };
+  return { ok: true as const, baseUrl: baseUrl!, apiKey: apiKey!, model: model!, size };
 }
 
-export async function generateReportImage(prompt: string): Promise<ImageResult> {
-  const cfg = envConfig();
+export async function generateReportImage(draftImagePrompt: string): Promise<ImageResult> {
+  const active = await getActivePromptConfig("image");
+  // A corrupt/placeholder-less template falls back to the built-in passthrough.
+  const template = isValidImageTemplate(active.prompt) ? active.prompt : "{imagePrompt}";
+  const prompt = assembleImagePrompt(template, draftImagePrompt);
+
+  const cfg = envConfig(imageOverridesFrom(active.params));
   if (!cfg.ok) {
     return { ok: false, code: "AI_CONFIG_MISSING", message: `生图配置缺失：${cfg.missing.join("、")}` };
   }
@@ -87,7 +93,14 @@ export async function generateReportImage(prompt: string): Promise<ImageResult> 
   }
 
   if (parsed.kind === "b64") {
-    return { ok: true, bytes: Buffer.from(parsed.base64, "base64"), mimeType: "image/png", model: cfg.model };
+    return {
+      ok: true,
+      bytes: Buffer.from(parsed.base64, "base64"),
+      mimeType: "image/png",
+      model: cfg.model,
+      prompt,
+      promptVersion: active.versionLabel,
+    };
   }
 
   try {
@@ -101,7 +114,7 @@ export async function generateReportImage(prompt: string): Promise<ImageResult> 
     if (bytes.length === 0) {
       return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: "图片下载内容为空" };
     }
-    return { ok: true, bytes, mimeType, model: cfg.model };
+    return { ok: true, bytes, mimeType, model: cfg.model, prompt, promptVersion: active.versionLabel };
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
     return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: `图片下载失败（${detail}）` };

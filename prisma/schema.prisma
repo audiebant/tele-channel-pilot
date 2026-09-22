@@ -195,3 +195,22 @@ model GroupReportImage {
 
   @@index([reportId])
 }
+
+// Prompt + provider params versioning (Phase 3). Append-only history: editing
+// creates a new version and activates it; rollback activates an older row.
+// kind: "analysis" — prompt = system prompt, params = {temperature, maxTokens,
+// model?}; "image" — prompt = template containing {imagePrompt}, params =
+// {model?, size?}. Exactly one active row per kind.
+model GroupPromptVersion {
+  id        BigInt   @id @default(autoincrement())
+  kind      String // "analysis" | "image"
+  version   Int
+  prompt    String
+  params    Json
+  active    Boolean  @default(false)
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([kind, version])
+  @@index([kind, active])
+}

@@ -5,7 +5,8 @@
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 import type { GroupReportContext, GroupReportDraft } from "./types";
 import { validateDraft } from "./draft-constraints";
-import { ANALYSIS_PROMPT_VERSION, buildAnalysisMessages } from "./prompts";
+import { buildAnalysisMessages } from "./prompts";
+import { effectiveAnalysisParams, getActivePromptConfig } from "./prompt-config";
 import { joinUrl, postJson, ProviderHttpError } from "./openai-compat";
 
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -37,38 +38,34 @@ interface ChatResponse {
   choices?: { message?: { content?: string } }[];
 }
 
-function envConfig(): { ok: true; baseUrl: string; apiKey: string; model: string } | { ok: false; missing: string[] } {
-  const baseUrl = process.env.AI_BASE_URL;
-  const apiKey = process.env.AI_API_KEY;
-  const model = process.env.AI_MODEL;
-  const missing = [
-    !baseUrl && "AI_BASE_URL",
-    !apiKey && "AI_API_KEY",
-    !model && "AI_MODEL",
-  ].filter((v): v is string => v !== false);
-  if (missing.length > 0) return { ok: false, missing };
-  return { ok: true, baseUrl: baseUrl!, apiKey: apiKey!, model: model! };
-}
-
 export async function runAnalysis(
   ctx: GroupReportContext,
   sourceMessageIds: string[],
 ): Promise<AnalysisResult> {
-  const cfg = envConfig();
-  if (!cfg.ok) {
-    return { ok: false, code: "AI_CONFIG_MISSING", message: `AI 配置缺失：${cfg.missing.join("、")}` };
+  const active = await getActivePromptConfig("analysis");
+  const params = effectiveAnalysisParams(active.params);
+  const baseUrl = process.env.AI_BASE_URL;
+  const apiKey = process.env.AI_API_KEY;
+  const model = params.model ?? process.env.AI_MODEL;
+  if (!baseUrl || !apiKey || !model) {
+    const missing = [
+      !baseUrl && "AI_BASE_URL",
+      !apiKey && "AI_API_KEY",
+      !model && "AI_MODEL（或 prompt 参数里的 model）",
+    ].filter((v): v is string => v !== false);
+    return { ok: false, code: "AI_CONFIG_MISSING", message: `AI 配置缺失：${missing.join("、")}` };
   }
 
   let content: string;
   try {
     const res = await postJson<ChatResponse>(
-      joinUrl(cfg.baseUrl, "/chat/completions"),
-      cfg.apiKey,
+      joinUrl(baseUrl, "/chat/completions"),
+      apiKey,
       {
-        model: cfg.model,
-        messages: buildAnalysisMessages(ctx),
-        temperature: 0.3,
-        max_tokens: 4096,
+        model,
+        messages: buildAnalysisMessages(ctx, active.prompt),
+        temperature: params.temperature,
+        max_tokens: params.maxTokens,
         response_format: { type: "json_object" },
       },
       REQUEST_TIMEOUT_MS,
@@ -98,7 +95,7 @@ export async function runAnalysis(
     ok: true,
     draft,
     captionDoc: validated.captionDoc,
-    promptVersion: ANALYSIS_PROMPT_VERSION,
-    model: cfg.model,
+    promptVersion: active.versionLabel,
+    model,
   };
 }

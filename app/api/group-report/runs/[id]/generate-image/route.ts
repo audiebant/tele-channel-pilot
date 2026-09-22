@@ -7,7 +7,6 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
 import { getStorage } from "@/lib/media/storage-adapter";
 import { mintMediaKey } from "@/lib/media/mint-key";
-import { buildImagePrompt, IMAGE_PROMPT_VERSION } from "@/lib/group-report/prompts";
 import { extForMime, generateReportImage } from "@/lib/group-report/image-provider";
 import { canGenerateImage } from "@/lib/group-report/run-state-machine";
 import type { GroupReportDraft } from "@/lib/group-report/types";
@@ -36,8 +35,7 @@ export async function POST(
     data: { status: "GENERATING_IMAGE", errorCode: null, errorMessage: null },
   });
 
-  const prompt = buildImagePrompt(draftJson.draft);
-  const result = await generateReportImage(prompt);
+  const result = await generateReportImage(draftJson.draft.imagePrompt);
 
   const fail = async (code: string, message: string) => {
     await prisma.groupReport.update({
@@ -71,9 +69,9 @@ export async function POST(
       objectKey: key,
       mimeType: result.mimeType,
       size: result.bytes.length,
-      prompt,
+      prompt: result.prompt,
       model: result.model,
-      promptVersion: IMAGE_PROMPT_VERSION,
+      promptVersion: result.promptVersion,
       attempt: (latest?.attempt ?? 0) + 1,
     },
   });
