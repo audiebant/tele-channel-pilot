@@ -18,6 +18,7 @@ export const STALE_MS = 5 * 60 * 1000;
 export interface ReportState {
   status: GroupReportStatus;
   publishPostId: bigint | null;
+  errorCode: string | null;
   updatedAt: Date;
 }
 
@@ -29,22 +30,31 @@ function stale(updatedAt: Date, now: number): boolean {
   return now - updatedAt.getTime() > STALE_MS;
 }
 
+/** True when the failure belongs to the submit step (write-back sets POST_*). */
+export function isPublishFailure(r: Pick<ReportState, "errorCode">): boolean {
+  return (r.errorCode ?? "").startsWith("POST_");
+}
+
 export function canAnalyze(r: ReportState, now: number = Date.now()): GuardResult {
-  if (r.status === "IMPORTED" || r.status === "FAILED") return { ok: true };
+  if (r.status === "IMPORTED" || (r.status === "FAILED" && !isPublishFailure(r))) return { ok: true };
   if (r.status === "ANALYZING" && stale(r.updatedAt, now)) return { ok: true };
   return no(r.status);
 }
 
 export function canGenerateImage(r: ReportState, now: number = Date.now()): GuardResult {
-  if (r.status === "DRAFT_READY" || r.status === "IMAGE_READY" || r.status === "FAILED") {
-    return { ok: true };
-  }
+  if (r.status === "DRAFT_READY" || r.status === "IMAGE_READY") return { ok: true };
+  if (r.status === "FAILED" && !isPublishFailure(r)) return { ok: true };
   if (r.status === "GENERATING_IMAGE" && stale(r.updatedAt, now)) return { ok: true };
   return no(r.status);
 }
 
 export function canPublish(r: ReportState): GuardResult {
-  if (r.status !== "IMAGE_READY") return no(r.status);
-  if (r.publishPostId !== null) return { ok: false, message: "该群报已转换过帖子" };
-  return { ok: true };
+  if (r.status === "IMAGE_READY") {
+    if (r.publishPostId !== null) return { ok: false, message: "该群报已转换过帖子" };
+    return { ok: true };
+  }
+  // Re-submit after a publish failure: the write-back marked it POST_* —
+  // a fresh Post INSERT replaces publishPostId (the old Post stays FAILED).
+  if (r.status === "FAILED" && isPublishFailure(r)) return { ok: true };
+  return no(r.status);
 }

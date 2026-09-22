@@ -48,7 +48,11 @@ export async function POST(
   });
 
   const built = buildPostCreateInput({
-    report: { status: report.status, publishPostId: report.publishPostId },
+    report: {
+      status: report.status,
+      publishPostId: report.publishPostId,
+      errorCode: report.errorCode,
+    },
     captionDoc: draftJson.captionDoc,
     image,
     channelId,

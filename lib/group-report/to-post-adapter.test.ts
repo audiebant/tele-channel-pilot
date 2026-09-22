@@ -8,7 +8,7 @@ const captionDoc: TiptapDoc = {
 };
 
 const args = {
-  report: { status: "IMAGE_READY" as const, publishPostId: null },
+  report: { status: "IMAGE_READY" as const, publishPostId: null, errorCode: null },
   captionDoc,
   image: { objectKey: "media/abc123.png", mimeType: "image/png" },
   channelId: 1,
@@ -30,14 +30,30 @@ describe("buildPostCreateInput — the Post INSERT shape", () => {
     expect(r.data.buttonsJson).toBeNull();
   });
 
-  it("refuses a report that is not IMAGE_READY", () => {
-    expect(buildPostCreateInput({ ...args, report: { status: "DRAFT_READY", publishPostId: null } }).ok).toBe(false);
-    expect(buildPostCreateInput({ ...args, report: { status: "SUBMITTED", publishPostId: null } }).ok).toBe(false);
+  it("allows a re-submit after a write-back publish failure (POST_*)", () => {
+    const r = buildPostCreateInput({
+      ...args,
+      report: { status: "FAILED", publishPostId: 99n, errorCode: "POST_FAILED" },
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("refuses a report that is not IMAGE_READY (and not a POST_* failure)", () => {
+    expect(
+      buildPostCreateInput({ ...args, report: { status: "DRAFT_READY", publishPostId: null, errorCode: null } }).ok,
+    ).toBe(false);
+    expect(
+      buildPostCreateInput({ ...args, report: { status: "SUBMITTED", publishPostId: null, errorCode: null } }).ok,
+    ).toBe(false);
+    // FAILED from an AI step is not re-submittable either
+    expect(
+      buildPostCreateInput({ ...args, report: { status: "FAILED", publishPostId: null, errorCode: "AI_BAD_JSON" } }).ok,
+    ).toBe(false);
   });
 
   it("refuses a report that already has a post", () => {
     expect(
-      buildPostCreateInput({ ...args, report: { status: "IMAGE_READY", publishPostId: 99n } }).ok,
+      buildPostCreateInput({ ...args, report: { status: "IMAGE_READY", publishPostId: 99n, errorCode: null } }).ok,
     ).toBe(false);
   });
 

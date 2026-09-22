@@ -29,17 +29,20 @@ export type PostCreateResult =
   | { ok: false; message: string };
 
 export function buildPostCreateInput(args: {
-  report: { status: string; publishPostId: bigint | null };
+  report: { status: string; publishPostId: bigint | null; errorCode: string | null };
   captionDoc: TiptapDoc;
   image: { objectKey: string; mimeType: string } | null;
   channelId: number;
   authorId: bigint;
   now: Date;
 }): PostCreateResult {
-  if (args.report.status !== "IMAGE_READY") {
+  // First submit: IMAGE_READY with no existing post. Re-submit: the write-back
+  // marked a publish failure (POST_*) — the new INSERT replaces publishPostId.
+  const resubmit = args.report.status === "FAILED" && (args.report.errorCode ?? "").startsWith("POST_");
+  if (args.report.status !== "IMAGE_READY" && !resubmit) {
     return { ok: false, message: "群报尚未就绪（需要先生成图片）" };
   }
-  if (args.report.publishPostId !== null) {
+  if (args.report.status === "IMAGE_READY" && args.report.publishPostId !== null) {
     return { ok: false, message: "该群报已转换过帖子，不能重复转换" };
   }
   if (!args.image) {

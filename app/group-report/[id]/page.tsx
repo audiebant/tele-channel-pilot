@@ -68,6 +68,7 @@ export default async function GroupReportDetailPage({
           <RunActions
             reportId={report.id.toString()}
             status={report.status}
+            errorCode={report.errorCode}
             hasDraft={draft !== null}
             postId={report.publishPostId?.toString() ?? null}
             channels={channels}

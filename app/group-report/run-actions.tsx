@@ -7,12 +7,14 @@ import { useState } from "react";
 export function RunActions({
   reportId,
   status,
+  errorCode,
   hasDraft,
   postId,
   channels,
 }: {
   reportId: string;
   status: string;
+  errorCode: string | null;
   hasDraft: boolean;
   postId: string | null;
   channels: { id: number; label: string }[];
@@ -48,10 +50,13 @@ export function RunActions({
     }
   }
 
+  const isPublishFailure = (errorCode ?? "").startsWith("POST_");
   const canAnalyze = status === "IMPORTED" || (status === "FAILED" && !hasDraft);
-  const canRegenFromFailed = status === "FAILED" && hasDraft;
-  const canImage = status === "DRAFT_READY" || status === "IMAGE_READY" || canRegenFromFailed;
-  const canPublish = status === "IMAGE_READY" && !postId;
+  const canImage =
+    status === "DRAFT_READY" ||
+    status === "IMAGE_READY" ||
+    (status === "FAILED" && hasDraft && !isPublishFailure);
+  const canPublish = (status === "IMAGE_READY" && !postId) || (status === "FAILED" && isPublishFailure);
 
   const btn =
     "rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed";
@@ -119,7 +124,11 @@ export function RunActions({
             disabled={busy !== null || channels.length === 0 || !channelId}
             onClick={() => call("publish", "publish", { channelId: Number(channelId) })}
           >
-            {busy === "publish" ? "提交中…" : "③ 确认并发到频道"}
+            {busy === "publish"
+              ? "提交中…"
+              : isPublishFailure
+                ? "重新转帖并发到频道"
+                : "③ 确认并发到频道"}
           </button>
         </div>
       )}

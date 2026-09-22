@@ -2,15 +2,32 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import type { GroupReportStatus } from "@prisma/client";
 import type { GroupReportDraft } from "@/lib/group-report/types";
 import { ImportForm } from "./import-form";
 import { STATUS_LABEL, STATUS_STYLE } from "./status";
 
-export default async function GroupReportPage() {
+const FILTERS: { key: GroupReportStatus | "ALL"; label: string }[] = [
+  { key: "ALL", label: "全部" },
+  { key: "IMPORTED", label: "待理解" },
+  { key: "DRAFT_READY", label: "草稿就绪" },
+  { key: "IMAGE_READY", label: "图片就绪" },
+  { key: "SUBMITTED", label: "待发布" },
+  { key: "PUBLISHED", label: "已发布" },
+  { key: "FAILED", label: "失败" },
+];
+
+export default async function GroupReportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const user = await currentUser();
   if (!user) redirect("/login");
 
+  const { status } = await searchParams;
   const reports = await prisma.groupReport.findMany({
+    where: status ? { status: status as GroupReportStatus } : {},
     orderBy: { createdAt: "desc" },
     take: 50,
     include: { _count: { select: { images: true } } },
@@ -27,6 +44,26 @@ export default async function GroupReportPage() {
         </header>
 
         <ImportForm />
+
+        <div className="flex flex-wrap items-center gap-2">
+          {FILTERS.map((f) => {
+            const href = f.key === "ALL" ? "/group-report" : `/group-report?status=${f.key}`;
+            const active = (status ?? "ALL") === f.key;
+            return (
+              <Link
+                key={f.key}
+                href={href}
+                className={`rounded-full px-3 py-1 text-sm ${
+                  active
+                    ? "bg-neutral-900 text-white"
+                    : "border border-neutral-200 bg-white text-neutral-600"
+                }`}
+              >
+                {f.label}
+              </Link>
+            );
+          })}
+        </div>
 
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
           {reports.length === 0 ? (
