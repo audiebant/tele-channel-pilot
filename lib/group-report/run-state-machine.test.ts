@@ -1,0 +1,60 @@
+import { describe, it, expect } from "vitest";
+import { canAnalyze, canGenerateImage, canPublish, STALE_MS } from "./run-state-machine";
+import type { ReportState } from "./run-state-machine";
+
+const state = (status: ReportState["status"], over: Partial<ReportState> = {}): ReportState => ({
+  status,
+  publishPostId: null,
+  updatedAt: new Date(1_000_000),
+  ...over,
+});
+
+const NOW = 1_000_000 + 60_000; // 1min after updatedAt — fresh, in-flight
+const STALE_NOW = 1_000_000 + STALE_MS + 1;
+
+describe("canAnalyze", () => {
+  it("allows from IMPORTED and FAILED", () => {
+    expect(canAnalyze(state("IMPORTED"), NOW).ok).toBe(true);
+    expect(canAnalyze(state("FAILED"), NOW).ok).toBe(true);
+  });
+
+  it("allows a stale ANALYZING run (crashed AI call) but not a fresh one", () => {
+    expect(canAnalyze(state("ANALYZING"), STALE_NOW).ok).toBe(true);
+    expect(canAnalyze(state("ANALYZING"), NOW).ok).toBe(false);
+  });
+
+  it("refuses post-draft states", () => {
+    expect(canAnalyze(state("DRAFT_READY"), NOW).ok).toBe(false);
+    expect(canAnalyze(state("IMAGE_READY"), NOW).ok).toBe(false);
+    expect(canAnalyze(state("SUBMITTED"), NOW).ok).toBe(false);
+    expect(canAnalyze(state("PUBLISHED"), NOW).ok).toBe(false);
+  });
+});
+
+describe("canGenerateImage", () => {
+  it("allows from DRAFT_READY, IMAGE_READY (re-roll) and FAILED", () => {
+    expect(canGenerateImage(state("DRAFT_READY"), NOW).ok).toBe(true);
+    expect(canGenerateImage(state("IMAGE_READY"), NOW).ok).toBe(true);
+    expect(canGenerateImage(state("FAILED"), NOW).ok).toBe(true);
+  });
+
+  it("allows a stale GENERATING_IMAGE run but not a fresh one", () => {
+    expect(canGenerateImage(state("GENERATING_IMAGE"), STALE_NOW).ok).toBe(true);
+    expect(canGenerateImage(state("GENERATING_IMAGE"), NOW).ok).toBe(false);
+  });
+
+  it("refuses IMPORTED and post-submit states", () => {
+    expect(canGenerateImage(state("IMPORTED"), NOW).ok).toBe(false);
+    expect(canGenerateImage(state("SUBMITTED"), NOW).ok).toBe(false);
+    expect(canGenerateImage(state("PUBLISHED"), NOW).ok).toBe(false);
+  });
+});
+
+describe("canPublish", () => {
+  it("requires IMAGE_READY with no existing post", () => {
+    expect(canPublish(state("IMAGE_READY")).ok).toBe(true);
+    expect(canPublish(state("IMAGE_READY", { publishPostId: 42n })).ok).toBe(false);
+    expect(canPublish(state("DRAFT_READY")).ok).toBe(false);
+    expect(canPublish(state("SUBMITTED")).ok).toBe(false);
+  });
+});
