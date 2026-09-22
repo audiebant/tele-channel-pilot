@@ -30,6 +30,12 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Telegram webhook for group collection: public path, self-authenticated via
+  // the per-source secret header checked in-route (Phase 4, design.md §3.1).
+  if (pathname.startsWith("/api/group-report/webhook")) {
+    return NextResponse.next();
+  }
+
   const token = req.cookies.get("session")?.value;
   const user = token ? await verifyToken(token) : null;
 

@@ -41,9 +41,14 @@ export default async function GroupReportPage({
           <h1 className="text-2xl font-semibold text-neutral-900">群报</h1>
           <div className="flex items-center gap-3 text-sm">
             {isAdmin && (
-              <Link href="/group-report/prompts" className="text-neutral-600 hover:underline">
-                Prompt 版本
-              </Link>
+              <>
+                <Link href="/group-report/sources" className="text-neutral-600 hover:underline">
+                  采集来源
+                </Link>
+                <Link href="/group-report/prompts" className="text-neutral-600 hover:underline">
+                  Prompt 版本
+                </Link>
+              </>
             )}
             <Link href="/posts" className="text-neutral-600 hover:underline">
               ← 内容列表
