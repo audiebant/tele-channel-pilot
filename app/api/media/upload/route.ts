@@ -2,8 +2,8 @@
 // Supports images and videos (albums/mixed groups arrive in M2).
 
 import { NextResponse, type NextRequest } from "next/server";
-import { randomBytes } from "node:crypto";
 import { getStorage } from "@/lib/media/storage-adapter";
+import { mintMediaKey } from "@/lib/media/mint-key";
 
 const MAX_BYTES = 50 * 1024 * 1024; // 50MB
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
 
   const ext = (file.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "bin").toLowerCase();
-  const key = `media/${Date.now().toString(36)}-${randomBytes(4).toString("hex")}.${ext}`;
+  const key = mintMediaKey(ext);
   const buf = Buffer.from(await file.arrayBuffer());
 
   try {
