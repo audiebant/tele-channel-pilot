@@ -133,6 +133,9 @@ export default async function PostsPage({
               + 新建草稿
             </button>
           </form>
+          <Link href="/group-report" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
+            群报
+          </Link>
           <Link href="/templates" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
             模板
           </Link>

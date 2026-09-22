@@ -1,0 +1,81 @@
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { currentUser } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
+import type { GroupReportDraft } from "@/lib/group-report/types";
+import { ImportForm } from "./import-form";
+import { STATUS_LABEL, STATUS_STYLE } from "./status";
+
+export default async function GroupReportPage() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+
+  const reports = await prisma.groupReport.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    include: { _count: { select: { images: true } } },
+  });
+
+  return (
+    <main className="min-h-screen bg-neutral-50 px-4 py-10">
+      <div className="mx-auto max-w-4xl space-y-6">
+        <header className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-neutral-900">群报</h1>
+          <Link href="/posts" className="text-sm text-neutral-600 hover:underline">
+            ← 内容列表
+          </Link>
+        </header>
+
+        <ImportForm />
+
+        <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+          {reports.length === 0 ? (
+            <p className="p-8 text-center text-sm text-neutral-400">还没有群报，先导入一段群聊</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
+                <tr>
+                  <th className="px-4 py-2 font-medium">状态</th>
+                  <th className="px-4 py-2 font-medium">标题</th>
+                  <th className="px-4 py-2 font-medium">图片</th>
+                  <th className="px-4 py-2 font-medium">创建时间</th>
+                  <th className="px-4 py-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {reports.map((r) => {
+                  const draft = (r.draftJson as { draft?: GroupReportDraft } | null)?.draft;
+                  return (
+                    <tr key={r.id.toString()} className="border-t border-neutral-100">
+                      <td className="px-4 py-3">
+                        <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLE[r.status]}`}>
+                          {STATUS_LABEL[r.status]}
+                        </span>
+                        {r.errorCode && (
+                          <span className="ml-1 text-xs text-red-400">{r.errorCode}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-800">
+                        {draft?.title ?? <span className="text-neutral-400">待理解</span>}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-500">{r._count.images}</td>
+                      <td className="px-4 py-3 text-neutral-500">{r.createdAt.toLocaleString()}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          href={`/group-report/${r.id}`}
+                          className="text-neutral-900 hover:underline"
+                        >
+                          查看
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
