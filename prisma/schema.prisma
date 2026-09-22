@@ -145,6 +145,7 @@ model GroupMessage {
   id         BigInt    @id @default(autoincrement())
   source     String    @default("manual")
   externalId String? // upstream id; telegram-bot stores update_id (dedup key)
+  chatId     String? // telegram group chat id; distinguishes groups in the shared pool
   sender     String
   sentAt     DateTime?
   text       String
@@ -155,24 +156,28 @@ model GroupMessage {
   // (null externalId) are unaffected; webhook retries dedup on update_id.
   @@unique([source, externalId])
   @@index([source, sentAt])
+  @@index([source, chatId, sentAt])
 }
 
 // Collection credentials — a SEPARATE trust domain from BotConfig: reading
 // group messages as a member vs. posting to a channel as an admin bot. Zero
 // FK/relation to the publish side, by design (design.md §3.1).
 model SourceConfig {
-  id           BigInt    @id @default(autoincrement())
-  label        String
-  source       String    @default("telegram-bot")
-  botTokenEnc  Bytes // AES-256-GCM encrypted group bot token
-  secretToken  String    @unique // webhook secret (X-Telegram-Bot-Api-Secret-Token)
-  chatId       String? // restrict to one group chat; null = any group this bot is in
-  groupTitle   String?
-  enabled      Boolean   @default(true)
-  registeredAt DateTime? // set when setWebhook last succeeded
-  lastError    String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id               BigInt    @id @default(autoincrement())
+  label            String
+  source           String    @default("telegram-bot")
+  botTokenEnc      Bytes // AES-256-GCM encrypted group bot token
+  secretToken      String    @unique // webhook secret (X-Telegram-Bot-Api-Secret-Token)
+  chatId           String? // restrict to one group chat; null = any group this bot is in
+  groupTitle       String?
+  enabled          Boolean   @default(true)
+  registeredAt     DateTime? // set when setWebhook last succeeded
+  autoEnabled      Boolean   @default(false) // daily unattended generation
+  generateAt       String? // "HH:MM" server-local; missed ticks catch up
+  publishChannelId Int? // auto-submit target; plain Int, no FK (domain isolation)
+  lastError        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([source, enabled])
 }
@@ -185,7 +190,10 @@ model GroupReport {
   id               BigInt             @id @default(autoincrement())
   status           GroupReportStatus  @default(IMPORTED)
   source           String             @default("manual")
+  sourceConfigId   BigInt? // auto runs: the SourceConfig that generated this
   sourceMessageIds Json
+  periodStart      DateTime? // auto runs: yesterday 00:00 (dedup key, Phase 6)
+  periodEnd        DateTime? // auto runs: today 00:00 (exclusive)
   draftJson        Json?
   promptVersion    String? // analysis prompt version, e.g. "analysis-v1"
   generatorVersion String? // e.g. "openai-compat/glm-5.2"
@@ -197,6 +205,10 @@ model GroupReport {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
+  // One auto report per source CONFIG per period — several groups share the
+  // "telegram-bot" source string but must not block each other. NULL-distinct:
+  // manual reports are unaffected. This IS the Phase 6 duplicate guard.
+  @@unique([sourceConfigId, periodStart])
   @@index([status])
   @@index([createdAt])
 }

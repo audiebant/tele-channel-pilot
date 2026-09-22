@@ -6,10 +6,17 @@
 import type { NormalizedGroupMessage } from "../types";
 
 export type ManualImportInput = { kind: "manual"; raw: string };
-// Phase 4 adds: | { kind: "telegram-bot"; channelId: string; … }
-// The union grows by adding members here, not by adding if-branches upstream.
+/** Reads the webhook-filled pool for a time window (Phase 5 auto reports). */
+export type TelegramBotInput = {
+  kind: "telegram-bot";
+  chatId?: string; // undefined = all groups sharing this source
+  since: Date;
+  until: Date; // exclusive
+};
+// Later sources (telegram-client, file import…) join this union — the business
+// layer never branches on the concrete kind.
 
-export type SourceInput = ManualImportInput;
+export type SourceInput = ManualImportInput | TelegramBotInput;
 
 export interface GroupMessageSource {
   id: string;

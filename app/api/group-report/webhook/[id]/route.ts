@@ -43,6 +43,7 @@ export async function POST(
       data: {
         source: cfg.source,
         externalId: norm.message.externalId,
+        chatId: norm.chatId,
         sender: norm.message.sender,
         sentAt: norm.message.sentAt,
         text: norm.message.text,

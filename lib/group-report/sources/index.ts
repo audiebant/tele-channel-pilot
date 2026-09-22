@@ -3,10 +3,12 @@
 
 import type { GroupMessageSource } from "./message-source";
 import { manualImportSource } from "./manual-import-source";
+import { telegramBotSource } from "./telegram-bot-source";
 
 const SOURCES: Map<string, GroupMessageSource> = new Map([
-  // Phase 4+: telegramBotSource, telegramClientSource
+  // Later: telegramClientSource, fileImportSource…
   [manualImportSource.id, manualImportSource],
+  [telegramBotSource.id, telegramBotSource],
 ]);
 
 export function getMessageSource(id: string): GroupMessageSource {
@@ -15,5 +17,5 @@ export function getMessageSource(id: string): GroupMessageSource {
   return source;
 }
 
-export { manualImportSource };
-export type { GroupMessageSource, SourceInput, ManualImportInput } from "./message-source";
+export { manualImportSource, telegramBotSource };
+export type { GroupMessageSource, SourceInput, ManualImportInput, TelegramBotInput } from "./message-source";

@@ -1,12 +1,21 @@
-// SourceConfig per-id ops: toggle enabled / delete. GroupMessage rows are NOT
-// touched — they reference the source by string, so history survives deletion.
+// SourceConfig per-id ops: update (enable toggle, auto-report settings) /
+// delete. GroupMessage rows are NOT touched — they reference the source by
+// string, so history survives deletion.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/guards";
 
-const Body = z.object({ enabled: z.boolean() });
+const Body = z.object({
+  enabled: z.boolean().optional(),
+  autoEnabled: z.boolean().optional(),
+  generateAt: z
+    .string()
+    .regex(/^(\d{1,2}):(\d{2})$/, "时间格式为 HH:MM")
+    .nullish(),
+  publishChannelId: z.number().int().positive().nullish(),
+});
 
 export async function POST(
   req: NextRequest,
@@ -19,14 +28,19 @@ export async function POST(
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "需要 enabled" }, { status: 400 });
+    const issue = parsed.error.issues[0];
+    return NextResponse.json(
+      { error: `参数错误：${issue.path.join(".")} ${issue.message}` },
+      { status: 400 },
+    );
   }
 
-  const row = await prisma.sourceConfig.updateMany({
-    where: { id },
-    data: { enabled: parsed.data.enabled },
-  });
-  if (row.count === 0) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const row = await prisma.sourceConfig
+    .updateMany({ where: { id }, data: parsed.data })
+    .catch(() => null);
+  if (!row || row.count === 0) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }
 

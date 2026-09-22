@@ -7,7 +7,10 @@ import { SourcesManager } from "../sources-manager";
 export default async function SourcesPage() {
   if (!(await requireAdmin())) redirect("/posts");
 
-  const rows = await prisma.sourceConfig.findMany({ orderBy: { createdAt: "desc" } });
+  const [rows, channels] = await Promise.all([
+    prisma.sourceConfig.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.botConfig.findMany({ select: { id: true, label: true }, orderBy: { createdAt: "asc" } }),
+  ]);
   const sources = rows.map((r) => ({
     id: r.id.toString(),
     label: r.label,
@@ -15,6 +18,9 @@ export default async function SourcesPage() {
     chatId: r.chatId,
     groupTitle: r.groupTitle,
     enabled: r.enabled,
+    autoEnabled: r.autoEnabled,
+    generateAt: r.generateAt,
+    publishChannelId: r.publishChannelId,
     registeredAt: r.registeredAt?.toLocaleString() ?? null,
     lastError: r.lastError,
   }));
@@ -39,7 +45,7 @@ export default async function SourcesPage() {
           </ol>
         </div>
 
-        <SourcesManager sources={sources} />
+        <SourcesManager sources={sources} channels={channels} />
       </div>
     </main>
   );

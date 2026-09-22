@@ -9,6 +9,8 @@ export interface NormalizedGroupMessage {
   text: string;
   /** Upstream message id (Telegram etc.); manual import has none. */
   externalId?: string;
+  /** Persisted GroupMessage row id (pool-backed sources) — feeds sourceMessageIds. */
+  dbId?: string;
   /** Original import block / upstream payload, persisted for audit. */
   raw?: unknown;
 }

@@ -9,6 +9,9 @@ export interface SourceRow {
   chatId: string | null;
   groupTitle: string | null;
   enabled: boolean;
+  autoEnabled: boolean;
+  generateAt: string | null;
+  publishChannelId: number | null;
   registeredAt: string | null;
   lastError: string | null;
 }
@@ -16,7 +19,93 @@ export interface SourceRow {
 const input =
   "mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900";
 
-export function SourcesManager({ sources }: { sources: SourceRow[] }) {
+function AutoConfig({ row, channels }: { row: SourceRow; channels: { id: number; label: string }[] }) {
+  const [autoEnabled, setAutoEnabled] = useState(row.autoEnabled);
+  const [generateAt, setGenerateAt] = useState(row.generateAt ?? "08:45");
+  const [channelId, setChannelId] = useState(row.publishChannelId ? String(row.publishChannelId) : "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/group-report/sources/${row.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          autoEnabled,
+          generateAt: autoEnabled ? generateAt : null,
+          publishChannelId: channelId ? Number(channelId) : null,
+        }),
+      });
+      const data = await res.json();
+      setMsg(res.ok ? "已保存" : (data.error ?? "保存失败"));
+      if (res.ok) setTimeout(() => window.location.reload(), 800);
+    } catch {
+      setMsg("网络错误");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-neutral-50 p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={autoEnabled}
+            onChange={(e) => setAutoEnabled(e.target.checked)}
+          />
+          每日自动出报
+        </label>
+        <span>于</span>
+        <input
+          value={generateAt}
+          onChange={(e) => setGenerateAt(e.target.value)}
+          placeholder="08:45"
+          disabled={!autoEnabled}
+          className="w-20 rounded border border-neutral-300 px-2 py-1 disabled:opacity-40"
+        />
+        <span>生成昨日简报并发布到</span>
+        <select
+          value={channelId}
+          onChange={(e) => setChannelId(e.target.value)}
+          disabled={!autoEnabled}
+          className="rounded border border-neutral-300 px-2 py-1 disabled:opacity-40"
+        >
+          <option value="">（选择频道）</option>
+          {channels.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy}
+          className="rounded bg-neutral-900 px-3 py-1 text-white disabled:opacity-40"
+        >
+          {busy ? "保存中…" : "保存"}
+        </button>
+      </div>
+      <p className="text-[11px] text-neutral-400">
+        时间为服务器本地时区；错过时刻会在当天稍后补跑；每来源每天至多一份（按日去重）。
+      </p>
+      {msg && <p className="text-xs text-neutral-600">{msg}</p>}
+    </div>
+  );
+}
+
+export function SourcesManager({
+  sources,
+  channels,
+}: {
+  sources: SourceRow[];
+  channels: { id: number; label: string }[];
+}) {
   const [label, setLabel] = useState("");
   const [botToken, setBotToken] = useState("");
   const [chatId, setChatId] = useState("");
@@ -126,6 +215,7 @@ export function SourcesManager({ sources }: { sources: SourceRow[] }) {
                     <p className="text-neutral-800">{s.label}</p>
                     {s.groupTitle && <p className="text-xs text-neutral-400">{s.groupTitle}</p>}
                     {s.lastError && <p className="text-xs text-red-400">{s.lastError}</p>}
+                    <AutoConfig row={s} channels={channels} />
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{s.chatId ?? "（任意群）"}</td>
                   <td className="px-4 py-3 text-neutral-500">
@@ -139,6 +229,11 @@ export function SourcesManager({ sources }: { sources: SourceRow[] }) {
                     >
                       {s.enabled ? "启用" : "停用"}
                     </span>
+                    {s.autoEnabled && (
+                      <span className="ml-1 rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                        自动 {s.generateAt}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex justify-end gap-3">

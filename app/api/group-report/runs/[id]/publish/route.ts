@@ -1,17 +1,12 @@
-// Human-confirmed submit: translate the report + its current image into ONE
-// Post INSERT (status SCHEDULED) via the to-post-adapter, then flip the report
-// to SUBMITTED — both inside a single transaction (a crash between the two
-// would otherwise allow a double INSERT; publishPostId @unique backstops it).
-// The per-minute cron picks the Post up from there. This route never talks to
-// Telegram directly.
+// Human-confirmed submit: one Post INSERT via the to-post-adapter + report
+// flip to SUBMITTED, both inside one transaction (pipeline.submitStep — shared
+// with the Phase-5 auto driver). The per-minute cron publishes the Post from
+// there; this route never talks to Telegram directly.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
-import { buildPostCreateInput, createScheduledPost } from "@/lib/group-report/to-post-adapter";
-import { canPublish } from "@/lib/group-report/run-state-machine";
-import type { TiptapDoc } from "@/lib/telegram/html-serializer";
+import { submitStep } from "@/lib/group-report/pipeline";
 
 const Body = z.object({ channelId: z.number().int().positive() });
 
@@ -27,54 +22,21 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "需要 channelId" }, { status: 400 });
   }
-  const { channelId } = parsed.data;
 
-  const channel = await prisma.botConfig.findUnique({ where: { id: channelId } });
-  if (!channel) return NextResponse.json({ error: "目标频道不存在" }, { status: 404 });
-
-  const report = await prisma.groupReport.findUnique({ where: { id } });
-  if (!report) return NextResponse.json({ error: "not found" }, { status: 404 });
-
-  const guard = canPublish(report);
-  if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: 400 });
-
-  const draftJson = report.draftJson as { captionDoc?: TiptapDoc } | null;
-  if (!draftJson?.captionDoc) {
-    return NextResponse.json({ error: "缺少已确认的文案" }, { status: 400 });
-  }
-  const image = await prisma.groupReportImage.findFirst({
-    where: { reportId: id },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const built = buildPostCreateInput({
-    report: {
-      status: report.status,
-      publishPostId: report.publishPostId,
-      errorCode: report.errorCode,
-    },
-    captionDoc: draftJson.captionDoc,
-    image,
-    channelId,
+  const result = await submitStep(id, {
+    channelId: parsed.data.channelId,
     authorId: BigInt(user.sub),
-    now: new Date(),
   });
-  if (!built.ok) return NextResponse.json({ error: built.message }, { status: 400 });
-
-  const postId = await prisma.$transaction(async (tx) => {
-    const pid = await createScheduledPost(tx, built.data);
-    await tx.groupReport.update({
-      where: { id },
-      data: {
-        publishPostId: pid,
-        status: "SUBMITTED",
-        channelId,
-        errorCode: null,
-        errorMessage: null,
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: result.message, code: result.code },
+      {
+        status:
+          result.code === "NOT_FOUND" || result.code === "CHANNEL_NOT_FOUND"
+            ? 404
+            : 400,
       },
-    });
-    return pid;
-  });
-
-  return NextResponse.json({ ok: true, postId: postId.toString() });
+    );
+  }
+  return NextResponse.json({ ok: true, postId: result.postId });
 }
