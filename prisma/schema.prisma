@@ -45,6 +45,20 @@ enum LogOutcome {
   FAILURE
 }
 
+// Group report pipeline — explicit state machine (design.md §1) plus SUBMITTED:
+// the observable gap between the adapter's Post INSERT and the Phase 2 write-back
+// of the Post's final result. Enum values are add-only in Postgres.
+enum GroupReportStatus {
+  IMPORTED
+  ANALYZING
+  DRAFT_READY
+  GENERATING_IMAGE
+  IMAGE_READY
+  SUBMITTED
+  PUBLISHED
+  FAILED
+}
+
 model Template {
   id          BigInt   @id @default(autoincrement())
   label       String
@@ -60,22 +74,22 @@ model Template {
 }
 
 model User {
-  id         BigInt   @id @default(autoincrement())
-  telegramId BigInt   @unique // Telegram user id (exceeds int32)
+  id         BigInt     @id @default(autoincrement())
+  telegramId BigInt     @unique // Telegram user id (exceeds int32)
   name       String
-  role       UserRole @default(EDITOR)
-  locale     String   @default("en")
+  role       UserRole   @default(EDITOR)
+  locale     String     @default("en")
   posts      Post[]
   templates  Template[]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 }
 
 model BotConfig {
   // One row per bound channel (multi-channel). The bot token is per binding.
   id             Int         @id @default(autoincrement())
   label          String      @default("频道")
-  botTokenEnc    Bytes       // AES-256-GCM encrypted bot token
+  botTokenEnc    Bytes // AES-256-GCM encrypted bot token
   chatId         String
   channelTitle   String?
   chatType       String?
@@ -94,14 +108,14 @@ model Post {
   channelId         Int?
   channel           BotConfig? @relation(fields: [channelId], references: [id])
   status            PostStatus @default(DRAFT)
-  contentJson       Json       // Tiptap doc — canonical source of text + formatting
-  mediaJson         Json       // [{ key, type, size }] MinIO object refs; [] = none
-  buttonsJson       Json?      // [[{ text, url }]] inline_keyboard; null = none (M2)
-  telegramMessageId BigInt?    // written back after successful publish
-  scheduledAt       DateTime?  // M2 scheduling
+  contentJson       Json // Tiptap doc — canonical source of text + formatting
+  mediaJson         Json // [{ key, type, size }] MinIO object refs; [] = none
+  buttonsJson       Json? // [[{ text, url }]] inline_keyboard; null = none (M2)
+  telegramMessageId BigInt? // written back after successful publish
+  scheduledAt       DateTime? // M2 scheduling
   publishedAt       DateTime?
   attempts          Int        @default(0)
-  deletedAt         DateTime?  // soft delete
+  deletedAt         DateTime? // soft delete
   logs              PostLog[]
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
@@ -117,10 +131,67 @@ model PostLog {
   post         Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
   action       LogAction
   outcome      LogOutcome
-  errorMessage String?    // user-friendly mapped message (lib/telegram/errors.ts)
-  rawError     String?    // raw Telegram error string for debugging
+  errorMessage String? // user-friendly mapped message (lib/telegram/errors.ts)
+  rawError     String? // raw Telegram error string for debugging
   createdAt    DateTime   @default(now())
 
   @@index([postId])
   @@index([createdAt])
+}
+
+// Ingested group chat message, stored as imported (raw block kept for audit).
+// Source is a MessageSource id ("manual" in Phase 1; bot/client in Phase 4+).
+model GroupMessage {
+  id         BigInt    @id @default(autoincrement())
+  source     String    @default("manual")
+  externalId String? // upstream message id (e.g. Telegram), Phase 4+
+  sender     String
+  sentAt     DateTime?
+  text       String
+  raw        Json? // original import block, audit only
+  createdAt  DateTime  @default(now())
+
+  @@index([source, sentAt])
+}
+
+// One group-report run: the state-machine carrier across understand → draft →
+// image → submit. sourceMessageIds is a string[] (BigInt ids stringified).
+// draftJson = { draft, captionDoc, promptVersion } — captionDoc is persisted at
+// DRAFT_READY so the adapter publishes exactly what the operator confirmed.
+model GroupReport {
+  id               BigInt             @id @default(autoincrement())
+  status           GroupReportStatus  @default(IMPORTED)
+  source           String             @default("manual")
+  sourceMessageIds Json
+  draftJson        Json?
+  promptVersion    String? // analysis prompt version, e.g. "analysis-v1"
+  generatorVersion String? // e.g. "openai-compat/glm-5.2"
+  channelId        Int? // target channel at submit time; deliberately no FK
+  publishPostId    BigInt?            @unique
+  errorCode        String? // step-prefixed: AI_* / IMAGE_* / POST_*
+  errorMessage     String?
+  images           GroupReportImage[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Image generation attempts for a report; retries append rows, the latest
+// createdAt is the current image (multi-version coexistence by design).
+model GroupReportImage {
+  id            BigInt      @id @default(autoincrement())
+  reportId      BigInt
+  report        GroupReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  objectKey     String // MinIO object key (media/…)
+  mimeType      String
+  size          Int
+  prompt        String // final prompt actually sent
+  model         String
+  promptVersion String?
+  attempt       Int         @default(1)
+  createdAt     DateTime    @default(now())
+
+  @@index([reportId])
 }
