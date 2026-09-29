@@ -6,7 +6,16 @@
     "errors": {
       "invalid": "Login verification failed or expired. Please try again.",
       "notwhitelisted": "Your account is not on the whitelist. Ask an admin to add you.",
-      "notconfigured": "Bot token is not configured. Ask an admin to set TELEGRAM_BOT_TOKEN."
-    }
+      "notconfigured": "Bot token is not configured. Ask an admin to set TELEGRAM_BOT_TOKEN.",
+      "invalidCredentials": "Wrong username or password",
+      "rateLimited": "Too many attempts, retry in {sec}s",
+      "network": "Network error, try again later"
+    },
+    "orDivider": "or",
+    "passwordTitle": "Sign in with username & password",
+    "usernamePlaceholder": "Username",
+    "passwordPlaceholder": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…"
   }
 }

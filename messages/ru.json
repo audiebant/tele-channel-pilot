@@ -6,7 +6,16 @@
     "errors": {
       "invalid": "Проверка входа не удалась или истекла. Попробуйте снова.",
       "notwhitelisted": "Вашего аккаунта нет в белом списке. Попросите администратора добавить вас.",
-      "notconfigured": "Bot token не настроен. Попросите администратора задать TELEGRAM_BOT_TOKEN."
-    }
+      "notconfigured": "Bot token не настроен. Попросите администратора задать TELEGRAM_BOT_TOKEN.",
+      "invalidCredentials": "Неверный логин или пароль",
+      "rateLimited": "Слишком много попыток, повторите через {sec} с",
+      "network": "Ошибка сети, попробуйте позже"
+    },
+    "orDivider": "или",
+    "passwordTitle": "Вход по логину и паролю",
+    "usernamePlaceholder": "Имя пользователя",
+    "passwordPlaceholder": "Пароль",
+    "signIn": "Войти",
+    "signingIn": "Вход…"
   }
 }

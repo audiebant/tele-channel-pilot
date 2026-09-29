@@ -3,6 +3,7 @@ import { getTranslations, getLocale } from "next-intl/server";
 import { currentUser } from "@/lib/auth/session";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { TelegramLoginWidget } from "@/components/TelegramLoginWidget";
+import { PasswordLoginForm } from "@/components/PasswordLoginForm";
 
 const ERROR_KEYS = ["invalid", "notwhitelisted", "notconfigured"] as const;
 
@@ -46,6 +47,14 @@ export default async function LoginPage({
             <p className="text-sm text-red-600">{t("botNotConfigured")}</p>
           )}
         </div>
+
+        <div className="my-6 flex items-center gap-3 text-xs text-neutral-400">
+          <span className="h-px flex-1 bg-neutral-200" />
+          {t("orDivider")}
+          <span className="h-px flex-1 bg-neutral-200" />
+        </div>
+
+        <PasswordLoginForm />
 
         {devLogin && (
           <a
