@@ -11,6 +11,7 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/dev-login",
+  "/api/auth/password-login",
 ]);
 
 export async function proxy(req: NextRequest) {
