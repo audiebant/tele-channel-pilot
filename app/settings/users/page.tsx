@@ -114,7 +114,7 @@ export default async function UsersPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-neutral-500">
-                    {u.telegramId.toString()}
+                    {u.telegramId?.toString() ?? "—"}
                   </td>
                   <td className="px-4 py-3">
                     <span
