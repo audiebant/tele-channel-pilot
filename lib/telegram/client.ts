@@ -62,3 +62,16 @@ export async function tgForm<T>(
   });
   return (await res.json()) as TgResponse<T>;
 }
+
+/** GET a file by the `file_path` returned from getFile. Raw bytes; no mapping. */
+export async function tgDownload(
+  token: string,
+  filePath: string,
+): Promise<{ body: Uint8Array<ArrayBuffer>; contentType?: string }> {
+  const res = await fetch(`${BASE}/file/bot${token}/${filePath}`);
+  if (!res.ok) throw new Error(`telegram file download failed: HTTP ${res.status}`);
+  return {
+    body: new Uint8Array(await res.arrayBuffer()),
+    contentType: res.headers.get("content-type") ?? undefined,
+  };
+}

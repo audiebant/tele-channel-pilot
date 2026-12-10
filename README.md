@@ -43,6 +43,22 @@ for the Telegram Login Widget.)
 Useful scripts in `scripts/`: `smoke-minio.mjs`, `e2e-*.mjs` (end-to-end checks
 that exercise the real Telegram + MinIO + Postgres path).
 
+### Import channel posts that predate the panel
+
+Posts published before the panel existed — or by hand — have no local row, so
+they cannot be edited from here. On `/posts` pick the channel and click
+**导入频道已有消息**: the panel reads what was *forwarded* to that channel's bot
+(the Bot API cannot read channel history; a forward carries the source post's
+id and full content). So in Telegram: open the post → Forward → the publishing
+bot (press Start once) → then click import. Several posts may be forwarded
+before one click; albums must be forwarded whole.
+
+Each forwarded post becomes a normal published post: edit it and push with
+**原地更新到频道** (`message_id` unchanged). Limits: the publishing bot must
+have **no webhook** (its inbox is read with `getUpdates`), media must be ≤ 20MB
+(the `getFile` download cap), only text / photo / video posts are supported, and
+inline buttons on the original are not carried over.
+
 ## Deploy (Docker)
 
 A self-contained production stack is in `docker-compose.prod.yml`: the Next.js
@@ -88,10 +104,12 @@ bind the bot + channel at `/settings/bot`. Invite more editors at
 
 ```
 app/            routes (pages + API handlers)
-components/     editor (Tiptap), EditClient, LocaleSwitcher
+components/     editor (Tiptap), EditClient, LocaleSwitcher, ImportChannelPosts
 lib/telegram/   client (thin HTTP), payload (send routing), html-serializer,
-                errors (shared map), publish (validate+dispatch), config
-lib/posts/      settlePublish (status + PostLog)
+                errors (shared map), publish (validate+dispatch), config,
+                message-to-tiptap (inbound entities → Tiptap; import only)
+lib/posts/      settlePublish (status + PostLog), claim (import forwarded
+                channel posts that have no local row)
 lib/media/      storage adapter + MinIO driver
 lib/auth/       telegram hash verify, jose session, guards
 prisma/         schema + migrations

@@ -4,6 +4,7 @@ import { currentUser, clearSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type { PostStatus } from "@prisma/client";
 import { ChannelFilter } from "@/components/ChannelFilter";
+import { ImportChannelPosts } from "@/components/ImportChannelPosts";
 
 const FILTERS: { key: PostStatus | "ALL"; label: string }[] = [
   { key: "ALL", label: "全部" },
@@ -133,6 +134,7 @@ export default async function PostsPage({
               + 新建草稿
             </button>
           </form>
+          <ImportChannelPosts channels={channels} current={channelId} />
           <Link href="/group-report" className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600">
             群报
           </Link>
