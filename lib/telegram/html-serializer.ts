@@ -4,6 +4,10 @@
 // only those tags and HTML-escape text. By keeping Tiptap JSON as the canonical
 // source and serializing to HTML on send, we avoid the entire UTF-16
 // MessageEntity offset problem.
+//
+// The whole set: b i u s code pre a span.tg-spoiler. Nothing else exists on
+// the Telegram side — in particular there is no <br>: every line break (a
+// paragraph boundary, a hard break) leaves as a plain "\n".
 
 export interface TiptapMark {
   type: string;
@@ -46,7 +50,9 @@ function escapeAttr(s: string): string {
 
 /** Render one inline node (text / hardBreak) to HTML, applying marks. */
 function inlineHtml(node: TiptapNode): string {
-  if (node.type === "hardBreak") return "<br>";
+  // Telegram's HTML has no <br> ("Unsupported start tag"): a line break is a
+  // plain newline, the same one the plain-text length already counts.
+  if (node.type === "hardBreak") return "\n";
   if (node.type !== "text") {
     // Unexpected inline container — recurse defensively.
     return (node.content ?? []).map(inlineHtml).join("");

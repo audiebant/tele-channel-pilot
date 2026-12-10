@@ -49,9 +49,22 @@ describe("tiptapToHtml — escaping & structure", () => {
     expect(tiptapToHtml(d)).toBe("one\ntwo");
   });
 
-  it("renders hardBreak as <br>", () => {
+  it("renders hardBreak as a newline — Telegram's HTML has no <br>", () => {
     const d = doc(p(text("a"), { type: "hardBreak" }, text("b")));
-    expect(tiptapToHtml(d)).toBe("a<br>b");
+    expect(tiptapToHtml(d)).toBe("a\nb");
+    // A hard break that stands alone is an empty line.
+    expect(tiptapToHtml(doc(p({ type: "hardBreak" })))).toBe("\n");
+  });
+
+  it("emits no tag outside Telegram's set, whatever the doc", () => {
+    const d = doc(
+      p({ type: "hardBreak" }, text("a", [{ type: "bold" }, { type: "link", attrs: { href: "https://t.me/x" } }])),
+      p({ type: "hardBreak" }),
+      p(text("s", [{ type: "tgSpoiler" }])),
+      { type: "codeBlock", content: [text("l1"), { type: "hardBreak" }, text("l2")] },
+    );
+    const tags = new Set([...tiptapToHtml(d).matchAll(/<\/?([a-z-]+)/g)].map((m) => m[1]));
+    expect([...tags].sort()).toEqual(["a", "b", "code", "pre", "span"]);
   });
 
   it("renders codeBlock as <pre><code>", () => {
