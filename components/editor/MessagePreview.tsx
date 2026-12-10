@@ -54,8 +54,12 @@ export function MessagePreview({
 
         {!empty ? (
           <div
-            className="break-words text-sm text-neutral-900 [&_a]:text-blue-600 [&_a]:underline [&_pre]:bg-neutral-100 [&_pre]:rounded [&_pre]:p-2"
-            // The serializer escapes all text + attributes and emits only a
+            className="break-words whitespace-pre-wrap text-sm text-neutral-900 [&_a]:text-blue-600 [&_a]:underline [&_pre]:bg-neutral-100 [&_pre]:rounded [&_pre]:p-2"
+            // This is the HTML that goes to Telegram, so the preview shows
+            // exactly what the channel will get. Its only line break is a
+            // "\n" (Telegram has no <br>) and a browser collapses newlines
+            // unless told otherwise — hence whitespace-pre-wrap. The
+            // serializer escapes all text + attributes and emits only a
             // fixed tag whitelist, so this HTML is safe to render.
             dangerouslySetInnerHTML={{ __html: html }}
           />
