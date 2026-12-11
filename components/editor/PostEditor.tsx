@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { buildEditorExtensions } from "@/lib/editor/schema";
 import { EditorToolbar } from "./EditorToolbar";
+import { FindReplace } from "./FindReplace";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 
 export function PostEditor({
@@ -12,6 +14,8 @@ export function PostEditor({
   initialDoc: TiptapDoc;
   onUpdate: (doc: TiptapDoc) => void;
 }) {
+  const [findOpen, setFindOpen] = useState(false);
+
   const editor = useEditor({
     extensions: buildEditorExtensions(),
     content: initialDoc,
@@ -25,6 +29,14 @@ export function PostEditor({
         class:
           "min-h-[200px] rounded-b-lg border border-t-0 border-neutral-300 p-3 text-sm leading-relaxed",
       },
+      // The browser's own find bar cannot edit — Ctrl+F opens replace instead.
+      handleKeyDown: (_, event) => {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === "f") {
+          setFindOpen(true);
+          return true;
+        }
+        return false;
+      },
     },
   });
 
@@ -32,7 +44,8 @@ export function PostEditor({
 
   return (
     <div>
-      <EditorToolbar editor={editor} />
+      <EditorToolbar editor={editor} onFindReplace={() => setFindOpen((open) => !open)} />
+      {findOpen && <FindReplace editor={editor} onClose={() => setFindOpen(false)} />}
       <EditorContent editor={editor} />
     </div>
   );

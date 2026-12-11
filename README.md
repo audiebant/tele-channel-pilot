@@ -59,6 +59,14 @@ have **no webhook** (its inbox is read with `getUpdates`), media must be ≤ 20M
 (the `getFile` download cap), only text / photo / video posts are supported, and
 inline buttons on the original are not carried over.
 
+### Find & replace
+
+In the post editor, **替换** (right end of the toolbar) or `Ctrl/⌘+F` opens a
+find-and-replace row: search text, replacement text, optional case matching and
+**全部替换**. Formatting survives — text inside a link stays linked, and the
+replacement takes the formatting of the first character it replaces. The whole
+replacement is one undo step (`Ctrl/⌘+Z`) and autosaves like any other edit.
+
 ## Deploy (Docker)
 
 A self-contained production stack is in `docker-compose.prod.yml`: the Next.js

@@ -28,7 +28,13 @@ function Toggle({
   );
 }
 
-export function EditorToolbar({ editor }: { editor: Editor }) {
+export function EditorToolbar({
+  editor,
+  onFindReplace,
+}: {
+  editor: Editor;
+  onFindReplace: () => void;
+}) {
   if (!editor) return null;
   return (
     <div className="flex flex-wrap gap-1 rounded-t-lg border border-neutral-300 bg-neutral-50 p-2">
@@ -69,6 +75,9 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           取消链接
         </button>
       )}
+      <button type="button" title="查找替换（Ctrl+F）" className={`${BTN} ml-auto`} onClick={onFindReplace}>
+        替换
+      </button>
     </div>
   );
 }
