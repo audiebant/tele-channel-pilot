@@ -46,6 +46,12 @@ const PutBody = z.object({
     .nullable()
     .optional(),
   channelId: z.number().int().nullable().optional(),
+  /**
+   * Optimistic concurrency: the `updatedAt` the caller last read. The save only
+   * lands while the row is still there — someone else's save in between answers
+   * 409 instead of being overwritten. Omitted = save unconditionally.
+   */
+  updatedAt: z.string().optional(),
 });
 
 export async function PUT(
@@ -61,6 +67,12 @@ export async function PUT(
 
   const parsed = PutBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
+    return NextResponse.json({ error: "参数错误" }, { status: 400 });
+  }
+
+  const expectedAt =
+    parsed.data.updatedAt === undefined ? null : new Date(parsed.data.updatedAt);
+  if (expectedAt && Number.isNaN(expectedAt.getTime())) {
     return NextResponse.json({ error: "参数错误" }, { status: 400 });
   }
 
@@ -81,8 +93,29 @@ export async function PUT(
         : { connect: { id: parsed.data.channelId } };
   }
 
-  await prisma.post.update({ where: { id }, data });
-  return NextResponse.json({ ok: true });
+  let saved: { updatedAt: Date };
+  try {
+    saved = await prisma.post.update({
+      where: expectedAt ? { id, updatedAt: expectedAt } : { id },
+      data,
+      select: { updatedAt: true },
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code !== "P2025") throw e;
+    // Nothing matched the precondition: gone, or moved on since the caller read it.
+    const current = await prisma.post.findUnique({
+      where: { id },
+      select: { deletedAt: true, updatedAt: true },
+    });
+    if (!current || current.deletedAt) {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
+    }
+    return NextResponse.json(
+      { error: "内容已在别处被修改", updatedAt: current.updatedAt.toISOString() },
+      { status: 409 },
+    );
+  }
+  return NextResponse.json({ ok: true, updatedAt: saved.updatedAt.toISOString() });
 }
 
 export async function DELETE(

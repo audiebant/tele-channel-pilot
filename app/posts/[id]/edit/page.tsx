@@ -39,6 +39,7 @@ export default async function EditPage({
           initialStatus={post.status}
           initialScheduledAt={post.scheduledAt?.toISOString() ?? null}
           initialChannelId={post.channelId}
+          initialUpdatedAt={post.updatedAt.toISOString()}
         />
       </div>
     </main>

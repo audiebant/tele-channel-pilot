@@ -67,6 +67,17 @@ find-and-replace row: search text, replacement text, optional case matching and
 replacement takes the formatting of the first character it replaces. The whole
 replacement is one undo step (`Ctrl/⌘+Z`) and autosaves like any other edit.
 
+### Concurrent editing
+
+Saves are optimistic: the editor sends the version (`updatedAt`) it last saw,
+and a save only lands while nobody else has saved since. If the post was changed
+elsewhere (another tab, a script, an import), the tab stops autosaving and shows
+an amber banner with two choices — **刷新页面，保留那边的修改** or
+**用这里的内容覆盖** — and publishing / scheduling from the stale tab is
+disabled until then. Publish, schedule and in-place update always save first
+(even with nothing unsaved — that save is the version check), so what gets sent
+is what is on screen, never a version the tab didn't know about.
+
 ## Deploy (Docker)
 
 A self-contained production stack is in `docker-compose.prod.yml`: the Next.js

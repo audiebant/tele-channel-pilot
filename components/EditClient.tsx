@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PostEditor } from "@/components/editor/PostEditor";
 import { MediaGroupEditor } from "@/components/editor/MediaGroupEditor";
 import { InlineButtonEditor } from "@/components/editor/InlineButtonEditor";
@@ -11,6 +11,20 @@ import { cleanButtons, type ButtonDef, type MediaRef } from "@/lib/telegram/payl
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
+const AUTOSAVE_MS = 800;
+
+type Action = "publish" | "retry" | "retract" | "schedule" | "edit-message";
+/** Actions that send or schedule what the database holds — the editor must be saved first. */
+const SAVED_CONTENT_FIRST = new Set<Action>(["publish", "retry", "schedule", "edit-message"]);
+type SaveResult = "saved" | "conflict" | "failed";
+
+/** Everything a save carries. The post is dirty while the editor differs from the last save. */
+interface Snapshot {
+  doc: TiptapDoc;
+  media: MediaRef[];
+  buttons: ButtonDef[][];
+  channelId: number | null;
+}
 
 export interface ChannelOption {
   id: number;
@@ -26,6 +40,7 @@ export function EditClient({
   initialStatus,
   initialScheduledAt,
   initialChannelId,
+  initialUpdatedAt,
 }: {
   id: string;
   channels: ChannelOption[];
@@ -35,6 +50,7 @@ export function EditClient({
   initialStatus: string;
   initialScheduledAt: string | null;
   initialChannelId: number | null;
+  initialUpdatedAt: string;
 }) {
   const [doc, setDoc] = useState<TiptapDoc>(initialDoc ?? EMPTY_DOC);
   const [media, setMedia] = useState<MediaRef[]>(initialMedia ?? []);
@@ -45,74 +61,124 @@ export function EditClient({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const dirty = useRef(false);
+  const snapshot = useMemo<Snapshot>(
+    () => ({ doc, media, buttons, channelId }),
+    [doc, media, buttons, channelId],
+  );
+  const current = useRef(snapshot);
+  const saved = useRef(snapshot);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Saves run one at a time, each carrying the `updatedAt` the previous one left.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const version = useRef(initialUpdatedAt);
+  // A 409 stops the autosave until the operator chooses reload or overwrite.
+  const blocked = useRef(false);
+
   const textLen = tiptapToPlainText(doc).length;
   const limit = media.length > 0 ? 1024 : 4096;
   const overLimit = textLen > limit;
   const empty = textLen === 0 && media.length === 0;
   const noChannel = channelId === null;
 
-  function saveBody() {
-    return JSON.stringify({
-      contentJson: doc,
-      mediaJson: media,
-      buttonsJson: cleanButtons(buttons),
-      channelId,
-    });
-  }
-
-  // debounced autosave
+  // debounced autosave — only when something changed; opening the page saves nothing
   useEffect(() => {
-    dirty.current = true;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      setSaving(true);
-      try {
-        const res = await fetch(`/api/posts/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: saveBody(),
-        });
-        if (res.ok) {
-          dirty.current = false;
-          setSavedAt(new Date().toLocaleTimeString());
-        }
-      } finally {
-        setSaving(false);
-      }
-    }, 800);
+    current.current = snapshot;
+    if (snapshot === saved.current || blocked.current || busy) return;
+    timer.current = setTimeout(() => void persist(snapshot), AUTOSAVE_MS);
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, media, buttons, channelId, id]);
+  }, [snapshot, busy]);
 
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
-      if (dirty.current) e.preventDefault();
+      if (current.current !== saved.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, []);
 
-  async function saveNow() {
-    await fetch(`/api/posts/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: saveBody(),
-    });
-    dirty.current = false;
+  function persist(sent: Snapshot, force = false): Promise<SaveResult> {
+    const run = async (): Promise<SaveResult> => {
+      if (blocked.current && !force) return "conflict";
+      setSaving(true);
+      try {
+        const res = await fetch(`/api/posts/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contentJson: sent.doc,
+            mediaJson: sent.media,
+            buttonsJson: cleanButtons(sent.buttons),
+            channelId: sent.channelId,
+            // No version = unconditional save: that is the operator's explicit "overwrite".
+            ...(force ? {} : { updatedAt: version.current }),
+          }),
+        });
+        if (res.status === 409) {
+          blocked.current = true;
+          setConflict(true);
+          return "conflict";
+        }
+        if (!res.ok) return "failed";
+        const data: { updatedAt?: string } = await res.json().catch(() => ({}));
+        version.current = data.updatedAt ?? version.current;
+        saved.current = sent;
+        setSavedAt(new Date().toLocaleTimeString());
+        if (force) {
+          blocked.current = false;
+          setConflict(false);
+        }
+        return "saved";
+      } catch {
+        return "failed";
+      } finally {
+        setSaving(false);
+      }
+    };
+    const next = queue.current.then(run, run);
+    queue.current = next.catch(() => undefined);
+    return next;
   }
 
-  async function call(
-    method: "publish" | "retry" | "retract" | "schedule" | "edit-message",
-    body?: unknown,
-  ) {
+  /** An action sends what the database holds, so this tab's view is saved first — always,
+   *  even with nothing unsaved: the save is the version check, so a stale tab is refused
+   *  instead of sending content it isn't showing. Behind whatever save is already running. */
+  function saveNow(): Promise<SaveResult> {
+    return persist(snapshot);
+  }
+
+  /** A successful action rewrote the row (status, message id, …). Take its version and
+   *  status as they are now, so the next save isn't mistaken for a conflict. */
+  async function adoptServerState() {
+    try {
+      const fresh = await fetch(`/api/posts/${id}`).then((r) => r.json());
+      if (typeof fresh.updatedAt === "string") version.current = fresh.updatedAt;
+      if (typeof fresh.status === "string") setStatus(fresh.status);
+    } catch {
+      // Left alone: the next save then answers 409 and the operator reloads.
+    }
+  }
+
+  async function call(method: Action, body?: unknown) {
     setBusy(true);
     setMsg(null);
     try {
-      if (method === "publish" || method === "retry") await saveNow();
+      if (SAVED_CONTENT_FIRST.has(method)) {
+        const result = await saveNow();
+        if (result !== "saved") {
+          setMsg({
+            ok: false,
+            text:
+              result === "conflict"
+                ? "内容已在别处被修改，本次操作未执行"
+                : "保存失败，本次操作未执行，请稍后重试",
+          });
+          return;
+        }
+      }
       const res = await fetch(`/api/posts/${id}/${method}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -120,15 +186,30 @@ export function EditClient({
       });
       const data = await res.json();
       if (res.ok) {
-        if (method === "publish" || method === "retry") setStatus("PUBLISHED");
-        if (method === "retract") setStatus("DRAFT");
-        if (method === "schedule") setStatus("SCHEDULED");
+        await adoptServerState();
         setMsg({ ok: true, text: actionLabel(method) + "成功" });
       } else {
         setMsg({ ok: false, text: data.error ?? "操作失败" });
       }
     } catch {
       setMsg({ ok: false, text: "网络错误，请稍后重试" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The operator chose the other side's version: drop this tab's unsaved edits and reload. */
+  function discardAndReload() {
+    saved.current = current.current; // nothing unsaved → no "leave site?" prompt
+    window.location.reload();
+  }
+
+  async function overwrite() {
+    setBusy(true);
+    try {
+      if ((await persist(snapshot, true)) !== "saved") {
+        setMsg({ ok: false, text: "覆盖失败，请稍后重试" });
+      }
     } finally {
       setBusy(false);
     }
@@ -177,6 +258,31 @@ export function EditClient({
           <InlineButtonEditor buttons={buttons} onChange={setButtons} />
         </div>
 
+        {conflict && (
+          <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p>
+              这个帖子在别处被修改过（另一个标签页、脚本或导入）。自动保存已暂停，继续保存会覆盖那边的修改。
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={discardAndReload}
+                className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800"
+              >
+                刷新页面，保留那边的修改
+              </button>
+              <button
+                type="button"
+                onClick={overwrite}
+                disabled={busy}
+                className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 disabled:opacity-40"
+              >
+                用这里的内容覆盖
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs text-neutral-500">
             目标频道
@@ -196,7 +302,7 @@ export function EditClient({
           <button
             type="button"
             onClick={() => call("publish")}
-            disabled={busy || overLimit || empty || noChannel}
+            disabled={busy || overLimit || empty || noChannel || conflict}
             className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             立即发布
@@ -205,7 +311,7 @@ export function EditClient({
             <button
               type="button"
               onClick={() => call("retry")}
-              disabled={busy}
+              disabled={busy || conflict}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
             >
               重试
@@ -215,7 +321,7 @@ export function EditClient({
             <button
               type="button"
               onClick={() => call("edit-message")}
-              disabled={busy}
+              disabled={busy || conflict}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
               title="原地修改 Telegram 上那条已发消息（message_id 不变）"
             >
@@ -258,7 +364,7 @@ export function EditClient({
           <button
             type="button"
             onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
-            disabled={busy || !scheduledAt || empty || noChannel}
+            disabled={busy || !scheduledAt || empty || noChannel || conflict}
             className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
           >
             定时发布
