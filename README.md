@@ -67,6 +67,12 @@ find-and-replace row: search text, replacement text, optional case matching and
 replacement takes the formatting of the first character it replaces. The whole
 replacement is one undo step (`Ctrl/⌘+Z`) and autosaves like any other edit.
 
+### Links in the editor
+
+Linked text shows in blue with an underline — the same colour as in the
+preview — so you can tell at a glance which words carry a link. Select the text
+and use **Link** / **取消链接** in the toolbar to add or remove one.
+
 ### Concurrent editing
 
 Saves are optimistic: the editor sends the version (`updatedAt`) it last saw,

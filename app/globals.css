@@ -46,6 +46,19 @@ body {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 0.875rem;
 }
+/* Tailwind's preflight makes <a> inherit the text colour, so linked text looked
+   exactly like plain text. Same blue as the preview's links. */
+.tiptap :where(a) {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* A link wraps its spoiler text (<a><span class="tg-spoiler">), and an
+   ancestor's underline is painted under descendants — drop it, or the hidden
+   text's extent shows. The colour stays; on hover the text shows as a link. */
+.tiptap :where(a:has(.tg-spoiler)) {
+  text-decoration: none;
+}
 .tiptap span.tg-spoiler {
   background: #d4d4d8;
   color: transparent;
