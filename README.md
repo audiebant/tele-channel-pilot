@@ -54,7 +54,8 @@ bot (press Start once) → then click import. Several posts may be forwarded
 before one click; albums must be forwarded whole.
 
 Each forwarded post becomes a normal published post: edit it and push with
-**原地更新到频道** (`message_id` unchanged). Limits: the publishing bot must
+**原地更新到频道** (`message_id` unchanged). Its history starts with an
+`IMPORT` entry naming the channel message it came from. Limits: the publishing bot must
 have **no webhook** (its inbox is read with `getUpdates`), media must be ≤ 20MB
 (the `getFile` download cap), only text / photo / video posts are supported, and
 inline buttons on the original are not carried over.

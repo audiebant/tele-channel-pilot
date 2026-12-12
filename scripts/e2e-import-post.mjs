@@ -38,7 +38,8 @@ const report = await res.json();
 log(`[import http=${res.status}]`, report);
 if (!res.ok) process.exit(1);
 
-// 2. verify each claimed post: PUBLISHED, bound to the channel, media readable
+// 2. verify each claimed post: PUBLISHED, bound to the channel, media readable,
+//    and its history opened by an IMPORT row (a `note` means that row failed)
 for (const p of report.imported ?? []) {
   const post = await prisma.post.findUnique({ where: { id: BigInt(p.id) } });
   const media = post.mediaJson ?? [];
@@ -47,6 +48,11 @@ for (const p of report.imported ?? []) {
     const r = await fetch(`${BASE}/api/media/file?key=${encodeURIComponent(m.key)}`, { headers: H });
     mediaOk.push(`${m.type}:${r.status}:${(await r.arrayBuffer()).byteLength}B`);
   }
+  const history = await prisma.postLog.findMany({
+    where: { postId: post.id },
+    orderBy: { createdAt: "asc" },
+    select: { action: true, outcome: true, errorMessage: true },
+  });
   log(`[verify post=#${p.id}]`, {
     channel: p.channelId,
     msgId: String(post.telegramMessageId),
@@ -55,6 +61,9 @@ for (const p of report.imported ?? []) {
     publishedAt: post.publishedAt?.toISOString(),
     media: mediaOk,
     textPreview: JSON.stringify(post.contentJson).slice(0, 160),
+    history: history.map((l) => `${l.action} ${l.outcome}${l.errorMessage ? ` (${l.errorMessage})` : ""}`),
+    importRow: history[0]?.action === "IMPORT" ? "ok" : "MISSING",
+    note: p.note ?? null,
   });
   console.log(`  next: open ${BASE}/posts/${p.id}/edit, edit, click 原地更新到频道 (message_id stays ${p.messageId})`);
 }

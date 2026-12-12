@@ -36,7 +36,8 @@ export async function POST(
     chatId: post.channel.chatId,
     token: decryptToken(post.channel.botTokenEnc),
   });
-  await settlePublish(id, outcome, post.channelId);
+  // Logged as RETRY, so the history tells a resend from the first publish.
+  await settlePublish(id, outcome, post.channelId, "RETRY");
 
   if (outcome.ok) {
     return NextResponse.json({ ok: true, messageId: outcome.messageId });

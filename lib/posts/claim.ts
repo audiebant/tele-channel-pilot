@@ -5,8 +5,9 @@
 // the publishing bot; a forward carries forward_origin { chat, message_id } plus
 // the full content. We read the bot's inbox with getUpdates and turn each forward
 // into a PUBLISHED Post (text -> Tiptap, media -> MinIO) of the channel it came
-// from. The result is indistinguishable from a post published here, so edit /
-// retract / template paths carry no "imported" branch.
+// from, and open its history with an IMPORT row. The result is indistinguishable
+// from a post published here, so edit / retract / template paths carry no
+// "imported" branch.
 //
 // The inbox belongs to the bot, not to a channel: one pass imports the forwards
 // of every channel bound to that bot, and is confirmed only when it ended with
@@ -126,6 +127,8 @@ export interface ClaimedPost {
   channelId: number;
   messageId: number;
   title: string;
+  /** Something went wrong around the import without touching its result. */
+  note?: string;
 }
 
 export type ClaimReport =
@@ -354,9 +357,16 @@ async function claim(
         publishedAt: new Date(post.date * 1000),
       },
     });
+    const history = await writeHistory(created.id, post.messageId);
     return {
       ok: true,
-      post: { id: created.id.toString(), channelId: binding.channelId, messageId: post.messageId, title: titleOf(doc, post) },
+      post: {
+        id: created.id.toString(),
+        channelId: binding.channelId,
+        messageId: post.messageId,
+        title: titleOf(doc, post),
+        ...(history ? {} : { note: "导入记录没能写进历史，不影响编辑和发布" }),
+      },
     };
   } catch (e) {
     await Promise.allSettled(stored.map((key) => storage.delete(key)));
@@ -372,6 +382,24 @@ async function claim(
       reason: `${e instanceof Retry ? e.message : "导入失败"}（稍后再点一次导入会重试）`,
       retry: true,
     };
+  }
+}
+
+/**
+ * Open the post's history with an IMPORT row, so an imported post does not look
+ * like one that was published here. Pure bookkeeping: it runs once the post is
+ * committed and must never undo it — a row that cannot be written is reported
+ * on the post (`note`), the import stands.
+ */
+async function writeHistory(postId: bigint, messageId: number): Promise<boolean> {
+  try {
+    await prisma.postLog.create({
+      data: { postId, action: "IMPORT", outcome: "SUCCESS", errorMessage: `频道消息 ${messageId}` },
+    });
+    return true;
+  } catch (e) {
+    console.error(`post import: IMPORT log not written for post ${postId}`, e);
+    return false;
   }
 }
 

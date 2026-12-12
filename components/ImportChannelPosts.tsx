@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 interface Report {
   ok: true;
   botUsername: string;
-  imported: { id: string; channelId: number; messageId: number; title: string }[];
+  imported: { id: string; channelId: number; messageId: number; title: string; note?: string }[];
   skipped: { messageId: number | null; reason: string }[]; // null = not a channel post
   more: boolean; // one page per click; the inbox may hold further forwards
 }
@@ -113,6 +113,7 @@ export function ImportChannelPosts({
                   <a href={`/posts/${p.id}/edit`} className="underline">
                     编辑
                   </a>
+                  {p.note && <span className="text-amber-700"> · {p.note}</span>}
                 </li>
             ))}
             {state.ok &&

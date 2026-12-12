@@ -9,6 +9,8 @@ export async function settlePublish(
   id: bigint,
   outcome: PublishOutcome,
   channelId: number | null,
+  /** What the history calls the attempt: the retry route says RETRY, the rest PUBLISH. */
+  action: "PUBLISH" | "RETRY" = "PUBLISH",
 ): Promise<void> {
   if (outcome.ok) {
     await prisma.post.update({
@@ -20,7 +22,7 @@ export async function settlePublish(
       },
     });
     await prisma.postLog.create({
-      data: { postId: id, action: "PUBLISH", outcome: "SUCCESS" },
+      data: { postId: id, action, outcome: "SUCCESS" },
     });
     return;
   }
@@ -33,7 +35,7 @@ export async function settlePublish(
   await prisma.postLog.create({
     data: {
       postId: id,
-      action: "PUBLISH",
+      action,
       outcome: "FAILURE",
       errorMessage: message,
       rawError: outcome.rawError,

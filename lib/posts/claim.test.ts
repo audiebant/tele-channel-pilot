@@ -8,6 +8,7 @@ vi.mock("@/lib/telegram/client", () => ({ tgJson: vi.fn(), tgDownload: vi.fn() }
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     post: { findFirst: vi.fn(), create: vi.fn() },
+    postLog: { create: vi.fn() },
     botConfig: { findMany: vi.fn() },
   },
 }));
@@ -39,6 +40,7 @@ const json = vi.mocked(tgJson);
 const download = vi.mocked(tgDownload);
 const findFirst = vi.mocked(prisma.post.findFirst);
 const create = vi.mocked(prisma.post.create);
+const logCreate = vi.mocked(prisma.postLog.create);
 const findMany = vi.mocked(prisma.botConfig.findMany);
 
 const CH = { id: -1001, type: "channel" };
@@ -85,6 +87,7 @@ beforeEach(() => {
   findFirst.mockResolvedValue(null);
   const createImpl = async (args: unknown) => ({ id: BigInt(++nextId), ...(args as object) });
   create.mockImplementation(createImpl as unknown as typeof create);
+  logCreate.mockResolvedValue({ id: 1n } as never);
   download.mockResolvedValue({ body: new Uint8Array([1, 2, 3]) });
 });
 const updatesCalls = () =>
@@ -282,12 +285,48 @@ describe("claimForwardedPosts", () => {
     expect(storage.put).toHaveBeenCalledTimes(2);
     expect(storage.delete).not.toHaveBeenCalled();
 
+    // Each post opens its history with an IMPORT row naming the channel message:
+    // written after its own row, and before the inbox is confirmed.
+    expect(logCreate.mock.calls.map((c) => c[0].data)).toEqual([
+      { postId: 41n, action: "IMPORT", outcome: "SUCCESS", errorMessage: "频道消息 101" },
+      { postId: 42n, action: "IMPORT", outcome: "SUCCESS", errorMessage: "频道消息 102" },
+    ]);
+    for (let i = 0; i < 2; i++) {
+      expect(logCreate.mock.invocationCallOrder[i]).toBeGreaterThan(create.mock.invocationCallOrder[i]);
+    }
+    if (report.ok) expect(report.imported.map((p) => "note" in p)).toEqual([false, false]);
+
     // The whole inbox is confirmed — junk and all — but only after every row is written.
     expect(updatesCalls()).toEqual([
       { limit: 100, timeout: 0 },
       { offset: 17, limit: 1, timeout: 0 },
     ]);
     for (const order of create.mock.invocationCallOrder) expect(ackOrder()).toBeGreaterThan(order);
+    expect(ackOrder()).toBeGreaterThan(logCreate.mock.invocationCallOrder[1]);
+  });
+
+  it("keeps the import when the history row cannot be written, and says so on the post", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    logCreate.mockRejectedValue(new Error('invalid input value for enum: "IMPORT"'));
+    inbox([[fwd(1, 101, { text: "a" }), fwd(2, 102, { text: "b" })]]);
+
+    const report = await claimForwardedPosts(INPUT);
+
+    expect(report).toMatchObject({
+      ok: true,
+      imported: [
+        { id: "41", messageId: 101, note: "导入记录没能写进历史，不影响编辑和发布" },
+        { id: "42", messageId: 102, note: "导入记录没能写进历史，不影响编辑和发布" },
+      ],
+      skipped: [],
+    });
+    expect(JSON.stringify(report)).not.toContain("invalid input value");
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(storage.delete).not.toHaveBeenCalled(); // the posts stand, so their media must
+    // Nothing is left to retry: a missing history row must not hold the inbox hostage.
+    expect(ackOrder()).toBeGreaterThan(logCreate.mock.invocationCallOrder[1]);
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
   });
 
   it("imports the forwards of every channel bound to this bot, each into its own channel", async () => {
@@ -351,6 +390,7 @@ describe("claimForwardedPosts", () => {
 
     expect(report).toMatchObject({ imported: [], skipped: [{ messageId: 101, reason: "已存在，见帖子 #10" }] });
     expect(create).not.toHaveBeenCalled();
+    expect(logCreate).not.toHaveBeenCalled();
     expect(json).not.toHaveBeenCalledWith("t", "getFile", expect.anything());
   });
 

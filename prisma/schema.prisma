@@ -38,6 +38,7 @@ enum LogAction {
   RETRY
   DELETE
   EDIT
+  IMPORT
 }
 
 enum LogOutcome {
