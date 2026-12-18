@@ -9,6 +9,7 @@ import { MessagePreview } from "@/components/editor/MessagePreview";
 import { tiptapToPlainText } from "@/lib/telegram/html-serializer";
 import { cleanButtons, type ButtonDef, type MediaRef } from "@/lib/telegram/payload";
 import { sendRefusal } from "@/lib/posts/status-gate";
+import { toDatetimeLocalValue } from "@/lib/time";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -22,9 +23,13 @@ const STATUS_LABEL: Record<string, string> = {
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 const AUTOSAVE_MS = 800;
 
-type Action = "publish" | "retry" | "retract" | "schedule" | "edit-message";
+type Action = "publish" | "retry" | "retract" | "schedule" | "unschedule" | "edit-message";
 /** Actions that send or schedule what the database holds — the editor must be saved first. */
 const SAVED_CONTENT_FIRST = new Set<Action>(["publish", "retry", "schedule", "edit-message"]);
+/** An action that is not a POST to its own path: cancelling shares the schedule route, as DELETE. */
+const REQUEST: Partial<Record<Action, [path: string, method: "POST" | "DELETE"]>> = {
+  unschedule: ["schedule", "DELETE"],
+};
 type SaveResult = "saved" | "conflict" | "failed";
 
 /** Everything a save carries. The post is dirty while the editor differs from the last save. */
@@ -66,7 +71,8 @@ export function EditClient({
   const [buttons, setButtons] = useState<ButtonDef[][]>(initialButtons ?? []);
   const [channelId, setChannelId] = useState<number | null>(initialChannelId);
   const [status, setStatus] = useState(initialStatus);
-  const [scheduledAt, setScheduledAt] = useState(initialScheduledAt?.slice(0, 16) ?? "");
+  // The input is a wall-clock in the browser's zone: showing the UTC wall clock read 8 hours off.
+  const [scheduledAt, setScheduledAt] = useState(toDatetimeLocalValue(initialScheduledAt ?? ""));
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,13 +167,16 @@ export function EditClient({
     return persist(snapshot);
   }
 
-  /** A successful action rewrote the row (status, message id, …). Take its version and
-   *  status as they are now, so the next save isn't mistaken for a conflict. */
+  /** A successful action rewrote the row (status, schedule, message ids, …). Take its
+   *  version and state as they are now, so the next save isn't mistaken for a conflict. */
   async function adoptServerState() {
     try {
       const fresh = await fetch(`/api/posts/${id}`).then((r) => r.json());
       if (typeof fresh.updatedAt === "string") version.current = fresh.updatedAt;
       if (typeof fresh.status === "string") setStatus(fresh.status);
+      if (fresh.scheduledAt === null || typeof fresh.scheduledAt === "string") {
+        setScheduledAt(toDatetimeLocalValue(fresh.scheduledAt ?? ""));
+      }
     } catch {
       // Left alone: the next save then answers 409 and the operator reloads.
     }
@@ -190,8 +199,9 @@ export function EditClient({
           return;
         }
       }
-      const res = await fetch(`/api/posts/${id}/${method}`, {
-        method: "POST",
+      const [path, verb] = REQUEST[method] ?? [method, "POST"];
+      const res = await fetch(`/api/posts/${id}/${path}`, {
+        method: verb,
         headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : "{}",
       });
@@ -370,23 +380,33 @@ export function EditClient({
         {refusal ? (
           status === "SENDING" && <p className="text-xs text-neutral-400">{refusal}</p>
         ) : (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-4">
-          <input
-            type="datetime-local"
-            value={scheduledAt}
-            onChange={(e) => setScheduledAt(e.target.value)}
-            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900"
-          />
-          <button
-            type="button"
-            onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
-            disabled={busy || !scheduledAt || empty || noChannel || conflict}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
-          >
-            定时发布
-          </button>
-          <span className="text-xs text-neutral-400">由 cron 每分钟轮询到期后发送</span>
-        </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-4">
+            <input
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900"
+            />
+            <button
+              type="button"
+              onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
+              disabled={busy || !scheduledAt || empty || noChannel || conflict}
+              className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
+            >
+              {status === "SCHEDULED" ? "改期" : "定时发布"}
+            </button>
+            {status === "SCHEDULED" && (
+              <button
+                type="button"
+                onClick={() => call("unschedule")}
+                disabled={busy}
+                className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
+              >
+                取消排期
+              </button>
+            )}
+            <span className="text-xs text-neutral-400">由 cron 每分钟轮询到期后发送</span>
+          </div>
         )}
 
         {msg && (
@@ -415,6 +435,7 @@ function actionLabel(method: string): string {
     case "retry": return "重试";
     case "retract": return "撤回";
     case "schedule": return "排期";
+    case "unschedule": return "取消排期";
     case "edit-message": return "原地更新";
     default: return "操作";
   }

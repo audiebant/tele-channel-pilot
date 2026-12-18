@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import type { PostStatus } from "@prisma/client";
 import { ChannelFilter } from "@/components/ChannelFilter";
 import { ImportChannelPosts } from "@/components/ImportChannelPosts";
+import { formatInAppZ } from "@/lib/time";
 
 const FILTERS: { key: PostStatus | "ALL"; label: string }[] = [
   { key: "ALL", label: "全部" },
@@ -78,6 +79,9 @@ export default async function PostsPage({
   ]);
 
   // Status filter links preserve the active channel (and vice-versa).
+  // A server component renders per request: "now" is the request, which is exactly what "due" means.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
   const filterHref = (s: string) => {
     const p = new URLSearchParams();
     if (s !== "ALL") p.set("status", s);
@@ -156,6 +160,7 @@ export default async function PostsPage({
                   <th className="px-4 py-2 font-medium">状态</th>
                   <th className="px-4 py-2 font-medium">频道</th>
                   <th className="px-4 py-2 font-medium">作者</th>
+                  <th className="px-4 py-2 font-medium">排期</th>
                   <th className="px-4 py-2 font-medium">更新时间</th>
                   <th className="px-4 py-2"></th>
                 </tr>
@@ -172,7 +177,17 @@ export default async function PostsPage({
                       {p.channel?.label ?? <span className="text-neutral-400">未选择</span>}
                     </td>
                     <td className="px-4 py-3 text-neutral-600">{p.author.name}</td>
-                    <td className="px-4 py-3 text-neutral-500">{p.updatedAt.toLocaleString()}</td>
+                    <td className="px-4 py-3 text-neutral-600">
+                      {p.scheduledAt ? (
+                        // Due but not sent yet: the cron runs every minute, a stuck row stays amber.
+                        <span className={p.status === "SCHEDULED" && p.scheduledAt.getTime() < now ? "text-amber-600" : ""}>
+                          {formatInAppZ(p.scheduledAt)}
+                        </span>
+                      ) : (
+                        <span className="text-neutral-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-neutral-500">{formatInAppZ(p.updatedAt)}</td>
                     <td className="px-4 py-3 text-right">
                       <Link href={`/posts/${p.id}/edit`} className="text-neutral-900 hover:underline">
                         编辑

@@ -31,6 +31,7 @@ export async function GET(
     mediaJson: post.mediaJson,
     buttonsJson: post.buttonsJson,
     messageIds: post.telegramMessageIds.map(String),
+    scheduledAt: post.scheduledAt,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
   });

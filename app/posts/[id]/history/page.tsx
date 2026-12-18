@@ -1,6 +1,27 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { formatInAppZ } from "@/lib/time";
+
+const ACTION_LABEL: Record<string, string> = {
+  BIND: "绑定频道",
+  PUBLISH: "发布",
+  RETRY: "重试",
+  SCHEDULE: "排期",
+  UNSCHEDULE: "取消排期",
+  EDIT: "原地更新",
+  RETRACT: "撤回",
+  IMPORT: "导入",
+  DELETE: "删除",
+};
+
+/** The detail column doubles as storage for structured values: a SCHEDULE row keeps its time there. */
+function detailOf(action: string, errorMessage: string | null): string | null {
+  if (action === "SCHEDULE" && errorMessage && !Number.isNaN(new Date(errorMessage).getTime())) {
+    return `定时 ${formatInAppZ(new Date(errorMessage))}`;
+  }
+  return errorMessage;
+}
 
 export default async function HistoryPage({
   params,
@@ -32,32 +53,33 @@ export default async function HistoryPage({
           <p className="text-sm text-neutral-400">暂无记录</p>
         ) : (
           <ul className="space-y-2">
-            {post.logs.map((l) => (
-              <li
-                key={l.id.toString()}
-                className="rounded-xl border border-neutral-200 bg-white p-4 text-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-neutral-900">{l.action}</span>
-                  <span
-                    className={
-                      l.outcome === "SUCCESS"
-                        ? "text-xs text-green-600"
-                        : "text-xs text-red-600"
-                    }
-                  >
-                    {l.outcome}
-                  </span>
-                </div>
-                {l.errorMessage && (
-                  <p className="mt-1 text-neutral-700">{l.errorMessage}</p>
-                )}
-                {l.rawError && (
-                  <p className="mt-0.5 font-mono text-xs text-neutral-400">{l.rawError}</p>
-                )}
-                <p className="mt-1 text-xs text-neutral-400">{l.createdAt.toLocaleString()}</p>
-              </li>
-            ))}
+            {post.logs.map((l) => {
+              const detail = detailOf(l.action, l.errorMessage);
+              return (
+                <li
+                  key={l.id.toString()}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 text-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-neutral-900">{ACTION_LABEL[l.action] ?? l.action}</span>
+                    <span
+                      className={
+                        l.outcome === "SUCCESS"
+                          ? "text-xs text-green-600"
+                          : "text-xs text-red-600"
+                      }
+                    >
+                      {l.outcome}
+                    </span>
+                  </div>
+                  {detail && <p className="mt-1 text-neutral-700">{detail}</p>}
+                  {l.rawError && (
+                    <p className="mt-0.5 font-mono text-xs text-neutral-400">{l.rawError}</p>
+                  )}
+                  <p className="mt-1 text-xs text-neutral-400">{formatInAppZ(l.createdAt)}</p>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

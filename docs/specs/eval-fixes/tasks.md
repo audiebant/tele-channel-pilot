@@ -20,16 +20,16 @@
         - *Goal*: 堵住重复发帖与重复排期
         - *Details*: 路由单测 + 真实浏览器验证
         - *Requirements*: 图文 1
-- [x] 4. **相册消息 id 数组**
-    - [x] 4.1. schema 迁移（加数组列、回填、删旧列）与 `publishPost` / `settlePublish` 写回数组
-    - [x] 4.2. 撤回逐条删除并记历史（含失败）；相册原地更新逐条 `editMessageMedia`
-    - [x] 4.3. 导入、历史页、e2e 脚本改读数组
+- [ ] 4. **相册消息 id 数组**
+    - [ ] 4.1. schema 迁移（加数组列、回填、删旧列）与 `publishPost` / `settlePublish` 写回数组
+    - [ ] 4.2. 撤回逐条删除并记历史（含失败）；相册原地更新逐条 `editMessageMedia`
+    - [ ] 4.3. 导入、历史页、e2e 脚本改读数组
         - *Goal*: 一条帖子 = N 条消息不再是一个特殊情况
         - *Details*: 迁移用 `prisma migrate diff` 生成 SQL；单测 mock `tgJson`
         - *Requirements*: 图文 2
-- [ ] 5. **排期可用性**
-    - [ ] 5.1. 回显转浏览器本地墙钟；列表新增“排期”列
-    - [ ] 5.2. `DELETE /api/posts/[id]/schedule`（取消排期）+ `UNSCHEDULE` 枚举 + 编辑器按钮 + 历史标签
+- [x] 5. **排期可用性**
+    - [x] 5.1. 回显转浏览器本地墙钟；列表新增“排期”列
+    - [x] 5.2. `DELETE /api/posts/[id]/schedule`（取消排期）+ `UNSCHEDULE` 枚举 + 编辑器按钮 + 历史标签
         - *Goal*: 排期时间看得对、取消得了
         - *Requirements*: 图文 3
 - [ ] 6. **超限保护补全 + `MESSAGE_TOO_LONG`**

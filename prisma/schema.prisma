@@ -39,6 +39,7 @@ enum LogAction {
   DELETE
   EDIT
   IMPORT
+  UNSCHEDULE
 }
 
 enum LogOutcome {
