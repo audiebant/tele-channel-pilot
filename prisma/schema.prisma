@@ -146,21 +146,24 @@ model PostLog {
 // Ingested group chat message, stored as imported (raw block kept for audit).
 // Source is a MessageSource id ("manual" in Phase 1; bot/client in Phase 4+).
 model GroupMessage {
-  id         BigInt    @id @default(autoincrement())
-  source     String    @default("manual")
-  externalId String? // upstream id; telegram-bot stores update_id (dedup key)
-  chatId     String? // telegram group chat id; distinguishes groups in the shared pool
-  sender     String
-  sentAt     DateTime?
-  text       String
-  raw        Json? // original import block / webhook payload, audit only
-  createdAt  DateTime  @default(now())
+  id             BigInt    @id @default(autoincrement())
+  source         String    @default("manual")
+  sourceConfigId BigInt? // the SourceConfig whose bot collected it; null for manual imports and rows that predate the column
+  externalId     String? // upstream id; telegram-bot stores update_id (dedup key)
+  chatId         String? // telegram group chat id; distinguishes groups in the shared pool
+  sender         String
+  sentAt         DateTime?
+  text           String
+  raw            Json? // original import block / webhook payload, audit only
+  createdAt      DateTime  @default(now())
 
-  // Postgres treats NULL as distinct in composite uniques: manual imports
-  // (null externalId) are unaffected; webhook retries dedup on update_id.
-  @@unique([source, externalId])
+  // Dedup is per bot: update_id is only unique within one bot, so two bots in
+  // the pool must not collide. Postgres treats NULL as distinct in composite
+  // uniques: manual imports (null externalId) and pre-column rows are unaffected.
+  @@unique([sourceConfigId, externalId])
   @@index([source, sentAt])
   @@index([source, chatId, sentAt])
+  @@index([sourceConfigId, sentAt])
 }
 
 // Collection credentials — a SEPARATE trust domain from BotConfig: reading
@@ -177,7 +180,7 @@ model SourceConfig {
   enabled          Boolean   @default(true)
   registeredAt     DateTime? // set when setWebhook last succeeded
   autoEnabled      Boolean   @default(false) // daily unattended generation
-  generateAt       String? // "HH:MM" server-local; missed ticks catch up
+  generateAt       String? // "HH:MM" on the business clock (APP_TZ); missed ticks catch up
   publishChannelId Int? // auto-submit target; plain Int, no FK (domain isolation)
   lastError        String?
   createdAt        DateTime  @default(now())

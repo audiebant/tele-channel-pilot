@@ -66,6 +66,7 @@ export async function runAutoReports(now: Date = new Date()): Promise<AutoSummar
       // Claim: unique(sourceConfigId, periodStart) — P2002 means already done.
       const messages = await getMessageSource("telegram-bot").fetch({
         kind: "telegram-bot",
+        sourceConfigId: cfg.id,
         ...(cfg.chatId ? { chatId: cfg.chatId } : {}),
         since: start,
         until: end,

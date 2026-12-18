@@ -42,6 +42,7 @@ export async function POST(
     await prisma.groupMessage.create({
       data: {
         source: cfg.source,
+        sourceConfigId: cfg.id,
         externalId: norm.message.externalId,
         chatId: norm.chatId,
         sender: norm.message.sender,
@@ -59,7 +60,7 @@ export async function POST(
     });
     return NextResponse.json({ ok: true });
   } catch (e) {
-    // Unique violation on (source, externalId) = duplicate delivery → 200.
+    // Unique violation on (sourceConfigId, externalId) = duplicate delivery → 200.
     const code = (e as { code?: string }).code;
     if (code === "P2002") {
       return NextResponse.json({ ok: true, duplicate: true });

@@ -9,7 +9,8 @@ export type ManualImportInput = { kind: "manual"; raw: string };
 /** Reads the webhook-filled pool for a time window (Phase 5 auto reports). */
 export type TelegramBotInput = {
   kind: "telegram-bot";
-  chatId?: string; // undefined = all groups sharing this source
+  sourceConfigId: bigint; // the bot that collected the rows — the pool is shared, the bot is not
+  chatId?: string; // undefined = all groups this bot is in
   since: Date;
   until: Date; // exclusive
 };

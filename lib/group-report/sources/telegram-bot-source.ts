@@ -18,6 +18,7 @@ export const telegramBotSource: GroupMessageSource = {
     const rows = await prisma.groupMessage.findMany({
       where: {
         source: "telegram-bot",
+        sourceConfigId: input.sourceConfigId,
         ...(input.chatId ? { chatId: input.chatId } : {}),
         sentAt: { gte: input.since, lt: input.until },
       },

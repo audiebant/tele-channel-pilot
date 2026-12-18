@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Pool double: the query shape (window, order, cap) is the contract here.
+// Pool double: the query shape (window, bot, order, cap) is the contract here.
 
 vi.mock("@/lib/prisma", () => ({
   prisma: { groupMessage: { findMany: vi.fn() } },
@@ -16,6 +16,7 @@ const until = new Date("2026-09-22T16:00:00Z");
 const row = (id: number, minute: number) => ({
   id: BigInt(id),
   source: "telegram-bot",
+  sourceConfigId: 7n as bigint | null,
   externalId: String(id * 10),
   chatId: null as string | null,
   sender: `群友${id}`,
@@ -30,11 +31,15 @@ beforeEach(() => {
 });
 
 describe("telegram-bot-source.fetch", () => {
-  it("reads the window newest-first under a cap, and hands back chronological", async () => {
+  it("reads one bot's window newest-first under a cap, and hands back chronological", async () => {
     findMany.mockResolvedValue([row(3, 3), row(2, 2), row(1, 1)]); // what Postgres answers for desc
-    const out = await telegramBotSource.fetch({ kind: "telegram-bot", since, until });
+    const out = await telegramBotSource.fetch({ kind: "telegram-bot", sourceConfigId: 7n, since, until });
     expect(findMany).toHaveBeenCalledWith({
-      where: { source: "telegram-bot", sentAt: { gte: since, lt: until } },
+      where: {
+        source: "telegram-bot",
+        sourceConfigId: 7n,
+        sentAt: { gte: since, lt: until },
+      },
       orderBy: { sentAt: "desc" },
       take: FETCH_MAX,
     });
@@ -51,9 +56,16 @@ describe("telegram-bot-source.fetch", () => {
 
   it("narrows the window to one chat when the source is bound to one", async () => {
     findMany.mockResolvedValue([]);
-    await telegramBotSource.fetch({ kind: "telegram-bot", chatId: "-1001", since, until });
+    await telegramBotSource.fetch({ kind: "telegram-bot", sourceConfigId: 7n, chatId: "-1001", since, until });
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { source: "telegram-bot", chatId: "-1001", sentAt: { gte: since, lt: until } } }),
+      expect.objectContaining({
+        where: {
+          source: "telegram-bot",
+          sourceConfigId: 7n,
+          chatId: "-1001",
+          sentAt: { gte: since, lt: until },
+        },
+      }),
     );
   });
 });
