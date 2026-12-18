@@ -180,6 +180,7 @@ model SourceConfig {
   enabled          Boolean   @default(true)
   registeredAt     DateTime? // set when setWebhook last succeeded
   autoEnabled      Boolean   @default(false) // daily unattended generation
+  autoPublish      Boolean   @default(false) // auto flow: on → submit to publishChannelId; off → stop at IMAGE_READY for a human
   generateAt       String? // "HH:MM" on the business clock (APP_TZ); missed ticks catch up
   publishChannelId Int? // auto-submit target; plain Int, no FK (domain isolation)
   lastError        String?

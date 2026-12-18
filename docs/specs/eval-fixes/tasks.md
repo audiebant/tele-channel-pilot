@@ -54,13 +54,13 @@
     - [ ] 11.1. `excludeReason` 纯函数 + 读时过滤 + `excludedJson` 记录（迁移）+ `MIN_MESSAGES` 按清洗后计
     - [ ] 11.2. 详情页显示排除统计；用本地真实样本离线校准（只输出计数）
         - *Requirements*: 群报 10
-- [x] 12. **群报：人工确认可编辑**
-    - [x] 12.1. `PATCH /api/group-report/runs/[id]`（captionDoc，校验沿用）；详情页可编辑
-    - [x] 12.2. 新文案末行 `主题：` 取 `topics`
+- [ ] 12. **群报：人工确认可编辑**
+    - [ ] 12.1. `PATCH /api/group-report/runs/[id]`（captionDoc，校验沿用）；详情页可编辑
+    - [ ] 12.2. 新文案末行 `主题：` 取 `topics`
         - *Requirements*: 群报 11
-- [ ] 13. **群报：自动出报确认开关 + 自动重试一次**
-    - [ ] 13.1. `SourceConfig.autoPublish`（默认关）；驱动停在 `IMAGE_READY`
-    - [ ] 13.2. 临时错误自动重试一次
+- [x] 13. **群报：自动出报确认开关 + 自动重试一次**
+    - [x] 13.1. `SourceConfig.autoPublish`（默认关）；驱动停在 `IMAGE_READY`
+    - [x] 13.2. 临时错误自动重试一次
         - *Requirements*: 群报 12
 - [ ] 14. **收尾**
     - [ ] 14.1. `CLAUDE.md` 不变量与坑点更新；全部检查（typecheck / lint / test / 防火墙 grep / 生产构建）

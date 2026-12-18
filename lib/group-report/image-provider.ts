@@ -3,7 +3,7 @@
 // bytes are downloaded server-side immediately and stored to MinIO by the
 // caller. b64_json responses (OpenAI-style) are handled defensively.
 
-import { joinUrl, postJson, ProviderHttpError } from "./openai-compat";
+import { isTransientProviderError, joinUrl, postJson, ProviderHttpError } from "./openai-compat";
 import {
   assembleImagePrompt,
   getActivePromptConfig,
@@ -16,7 +16,7 @@ const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 export type ImageResult =
   | { ok: true; bytes: Buffer; mimeType: string; model: string; prompt: string; promptVersion: string }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; transient?: true };
 
 export type ParsedImageResponse =
   | { kind: "url"; url: string }
@@ -84,7 +84,12 @@ export async function generateReportImage(draftImagePrompt: string): Promise<Ima
     );
   } catch (e) {
     const detail = e instanceof ProviderHttpError ? `${e.code}: ${e.message}` : String(e);
-    return { ok: false, code: "IMAGE_REQUEST_FAILED", message: `生图服务调用失败（${detail}）` };
+    return {
+      ok: false,
+      code: "IMAGE_REQUEST_FAILED",
+      message: `生图服务调用失败（${detail}）`,
+      ...(isTransientProviderError(e) ? { transient: true as const } : {}),
+    };
   }
 
   const parsed = parseImageResponse(json);
@@ -106,7 +111,8 @@ export async function generateReportImage(draftImagePrompt: string): Promise<Ima
   try {
     const res = await fetch(parsed.url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok) {
-      return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: `图片下载失败（HTTP ${res.status}）` };
+      const transient = res.status >= 500;
+      return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: `图片下载失败（HTTP ${res.status}）`, ...(transient ? { transient: true as const } : {}) };
     }
     const contentType = res.headers.get("content-type") ?? "";
     const mimeType = contentType.startsWith("image/") ? contentType.split(";")[0] : "image/png";
@@ -117,6 +123,8 @@ export async function generateReportImage(draftImagePrompt: string): Promise<Ima
     return { ok: true, bytes, mimeType, model: cfg.model, prompt, promptVersion: active.versionLabel };
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
-    return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: `图片下载失败（${detail}）` };
+    // Reaching here means the fetch itself failed (network/timeout) — a rejected
+    // status returned above.
+    return { ok: false, code: "IMAGE_DOWNLOAD_FAILED", message: `图片下载失败（${detail}）`, transient: true };
   }
 }

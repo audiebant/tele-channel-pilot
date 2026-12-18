@@ -11,6 +11,7 @@ import { callSourceBot, decryptSourceToken } from "@/lib/group-report/source-bot
 const Body = z.object({
   enabled: z.boolean().optional(),
   autoEnabled: z.boolean().optional(),
+  autoPublish: z.boolean().optional(),
   generateAt: z
     .string()
     .regex(/^(\d{1,2}):(\d{2})$/, "时间格式为 HH:MM")

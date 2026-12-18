@@ -11,6 +11,8 @@ export interface SourceRow {
   groupTitle: string | null;
   enabled: boolean;
   autoEnabled: boolean;
+  /** Off: the daily run stops at IMAGE_READY for a human; on: it submits to publishChannelId. */
+  autoPublish: boolean;
   generateAt: string | null;
   publishChannelId: number | null;
   registeredAt: string | null;
@@ -37,6 +39,7 @@ function AutoConfig({
   tz: string;
 }) {
   const [autoEnabled, setAutoEnabled] = useState(row.autoEnabled);
+  const [autoPublish, setAutoPublish] = useState(row.autoPublish);
   const [generateAt, setGenerateAt] = useState(row.generateAt ?? "08:45");
   const [channelId, setChannelId] = useState(row.publishChannelId ? String(row.publishChannelId) : "");
   const [busy, setBusy] = useState(false);
@@ -51,8 +54,9 @@ function AutoConfig({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           autoEnabled,
+          autoPublish,
           generateAt: autoEnabled ? generateAt : null,
-          publishChannelId: channelId ? Number(channelId) : null,
+          publishChannelId: autoEnabled && autoPublish && channelId ? Number(channelId) : null,
         }),
       });
       const data = await res.json();
@@ -84,11 +88,20 @@ function AutoConfig({
           disabled={!autoEnabled}
           className="w-20 rounded border border-neutral-300 px-2 py-1 disabled:opacity-40"
         />
-        <span>生成昨日简报并发布到</span>
+        <span>生成昨日简报</span>
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={autoPublish}
+            onChange={(e) => setAutoPublish(e.target.checked)}
+            disabled={!autoEnabled}
+          />
+          自动发到
+        </label>
         <select
           value={channelId}
           onChange={(e) => setChannelId(e.target.value)}
-          disabled={!autoEnabled}
+          disabled={!autoEnabled || !autoPublish}
           className="rounded border border-neutral-300 px-2 py-1 disabled:opacity-40"
         >
           <option value="">（选择频道）</option>
@@ -109,6 +122,7 @@ function AutoConfig({
       </div>
       <p className="text-[11px] text-neutral-400">
         时间为业务时区（{tz}）；错过时刻会在当天稍后补跑；每来源每天至多一份（按日去重）。
+        {!autoPublish && autoEnabled && " 未勾选自动发：出图后停在「待确认」，由人在群报详情点 ③ 发布。"}
       </p>
       {msg && <p className="text-xs text-neutral-600">{msg}</p>}
     </div>
@@ -302,6 +316,7 @@ export function SourcesManager({
                     {s.autoEnabled && (
                       <span className="ml-1 rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
                         自动 {s.generateAt}
+                        {!s.autoPublish && <span className="text-blue-500">（出图后待确认）</span>}
                       </span>
                     )}
                   </td>

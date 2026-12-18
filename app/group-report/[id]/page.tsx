@@ -95,6 +95,10 @@ export default async function GroupReportDetailPage({
           <p className="text-xs text-neutral-400">
             流程：导入 → 内容理解 → 生成图片 → 确认发布（转成定时帖子，由现有定时任务发出）
           </p>
+          {/* A run that got through after an automatic retry keeps its note — grey, no errorCode. */}
+          {report.errorMessage && !report.errorCode && (
+            <p className="text-xs text-neutral-500">{report.errorMessage}</p>
+          )}
         </section>
 
         {draft && (

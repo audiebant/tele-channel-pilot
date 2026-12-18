@@ -16,6 +16,15 @@ export class ProviderHttpError extends Error {
   }
 }
 
+/**
+ * The failures a second attempt can fix: the request never completed (network,
+ * timeout — status 0) or the provider owned the failure (5xx). A 4xx is the
+ * caller's problem (key, request) and repeats.
+ */
+export function isTransientProviderError(e: unknown): boolean {
+  return e instanceof ProviderHttpError && (e.status === 0 || e.status >= 500);
+}
+
 export async function postJson<T>(
   url: string,
   apiKey: string,

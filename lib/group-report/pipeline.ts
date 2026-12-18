@@ -20,18 +20,18 @@ import type { GroupReportDraft } from "./types";
 
 export type StepResult =
   | { ok: true; status: string }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; transient?: true };
 
 export type SubmitResult =
   | { ok: true; status: "SUBMITTED"; postId: string }
   | { ok: false; code: string; message: string };
 
-async function failReport(id: bigint, code: string, message: string): Promise<StepResult> {
+async function failReport(id: bigint, code: string, message: string, transient?: true): Promise<StepResult> {
   await prisma.groupReport.update({
     where: { id },
     data: { status: "FAILED", errorCode: code, errorMessage: message },
   });
-  return { ok: false, code, message };
+  return { ok: false, code, message, ...(transient ? { transient } : {}) };
 }
 
 export async function analyzeStep(id: bigint): Promise<StepResult> {
@@ -69,7 +69,7 @@ export async function analyzeStep(id: bigint): Promise<StepResult> {
   });
 
   const result = await runAnalysis(buildGroupReportContext(report.source, kept), keptIds);
-  if (!result.ok) return failReport(id, result.code, result.message);
+  if (!result.ok) return failReport(id, result.code, result.message, result.transient);
 
   await prisma.groupReport.update({
     where: { id },
@@ -106,7 +106,7 @@ export async function imageStep(id: bigint): Promise<StepResult> {
   });
 
   const result = await generateReportImage(draftJson.draft.imagePrompt);
-  if (!result.ok) return failReport(id, result.code, result.message);
+  if (!result.ok) return failReport(id, result.code, result.message, result.transient);
 
   const key = mintMediaKey(extForMime(result.mimeType));
   try {

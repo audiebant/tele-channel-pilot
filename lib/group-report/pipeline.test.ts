@@ -79,6 +79,13 @@ describe("analyzeStep — corpus cleaning on read", () => {
     expect(update.mock.calls.at(-1)![0].data).toMatchObject({ status: "FAILED", errorCode: "AI_NO_CLEAN_MESSAGES" });
   });
 
+  it("a transient provider failure reaches the caller flagged as such", async () => {
+    findMany.mockResolvedValue([row(1, "早")] as never);
+    analyze.mockResolvedValue({ ok: false, code: "AI_REQUEST_FAILED", message: "理解服务调用失败（HTTP_503）", transient: true } as never);
+    const r = await analyzeStep(5n);
+    expect(r).toEqual({ ok: false, code: "AI_REQUEST_FAILED", message: "理解服务调用失败（HTTP_503）", transient: true });
+  });
+
   it("resets the previous run's exclusions when a retry starts", async () => {
     findMany.mockResolvedValue([row(1, "早")] as never);
     await analyzeStep(5n);

@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { dailyPeriod, isDueAt } from "./auto-driver";
+import { describe, it, expect, vi } from "vitest";
+import { dailyPeriod, isDueAt, withAutoRetry } from "./auto-driver";
+import type { StepResult } from "./pipeline";
 
 // Fixed instants read on a named clock: the server's zone never enters (production runs UTC).
 const TZ = "Asia/Shanghai";
@@ -42,5 +43,38 @@ describe("isDueAt — time-of-day gate on the business clock, with catch-up", ()
     expect(isDueAt("08:60", at(9, 0), TZ)).toBe(false);
     expect(isDueAt(null, at(9, 0), TZ)).toBe(false);
     expect(isDueAt("junk", at(9, 0), TZ)).toBe(false);
+  });
+});
+
+describe("withAutoRetry — one automatic retry for a transient failure only", () => {
+  const transientFail: StepResult = { ok: false, code: "AI_REQUEST_FAILED", message: "理解服务调用失败（NETWORK）", transient: true };
+  const hardFail: StepResult = { ok: false, code: "AI_BAD_JSON", message: "模型输出不是 JSON 对象" };
+  const ok: StepResult = { ok: true, status: "DRAFT_READY" };
+
+  it("a transient failure is retried once; the second attempt is what counts", async () => {
+    const notes: string[] = [];
+    const step = vi.fn().mockResolvedValueOnce(transientFail).mockResolvedValueOnce(ok);
+    expect(await withAutoRetry(5n, step, "分析", notes)).toEqual(ok);
+    expect(step).toHaveBeenCalledTimes(2);
+    expect(notes).toEqual(["首次分析因临时错误失败（理解服务调用失败（NETWORK）），已自动重试一次成功"]);
+  });
+
+  it("a second failure is returned as is and the note says a retry already happened", async () => {
+    const notes: string[] = [];
+    const step = vi.fn().mockResolvedValue(transientFail);
+    expect(await withAutoRetry(5n, step, "生图", notes)).toEqual(transientFail);
+    expect(step).toHaveBeenCalledTimes(2);
+    expect(notes).toEqual(["已自动重试一次仍失败。首次：理解服务调用失败（NETWORK）"]);
+  });
+
+  it("config / structure / validation failures and successes run once", async () => {
+    const notes: string[] = [];
+    const hard = vi.fn().mockResolvedValue(hardFail);
+    expect(await withAutoRetry(5n, hard, "分析", notes)).toEqual(hardFail);
+    const fine = vi.fn().mockResolvedValue(ok);
+    expect(await withAutoRetry(5n, fine, "分析", notes)).toEqual(ok);
+    expect(hard).toHaveBeenCalledTimes(1);
+    expect(fine).toHaveBeenCalledTimes(1);
+    expect(notes).toEqual([]);
   });
 });

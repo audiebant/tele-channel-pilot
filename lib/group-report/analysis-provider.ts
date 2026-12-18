@@ -7,13 +7,13 @@ import type { GroupReportContext, GroupReportDraft } from "./types";
 import { validateDraft } from "./draft-constraints";
 import { buildAnalysisMessages } from "./prompts";
 import { effectiveAnalysisParams, getActivePromptConfig } from "./prompt-config";
-import { joinUrl, postJson, ProviderHttpError } from "./openai-compat";
+import { isTransientProviderError, joinUrl, postJson, ProviderHttpError } from "./openai-compat";
 
 const REQUEST_TIMEOUT_MS = 120_000;
 
 export type AnalysisResult =
   | { ok: true; draft: GroupReportDraft; captionDoc: TiptapDoc; promptVersion: string; model: string }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; transient?: true };
 
 /** Strip markdown fences/whitespace, then parse a bare JSON object. Pure. */
 export function parseAnalysisContent(content: string):
@@ -73,7 +73,12 @@ export async function runAnalysis(
     content = res.choices?.[0]?.message?.content ?? "";
   } catch (e) {
     const detail = e instanceof ProviderHttpError ? `${e.code}: ${e.message}` : String(e);
-    return { ok: false, code: "AI_REQUEST_FAILED", message: `理解服务调用失败（${detail}）` };
+    return {
+      ok: false,
+      code: "AI_REQUEST_FAILED",
+      message: `理解服务调用失败（${detail}）`,
+      ...(isTransientProviderError(e) ? { transient: true as const } : {}),
+    };
   }
 
   if (!content.trim()) {

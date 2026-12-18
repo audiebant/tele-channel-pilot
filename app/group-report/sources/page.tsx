@@ -24,6 +24,7 @@ export default async function SourcesPage() {
         groupTitle: r.groupTitle,
         enabled: r.enabled,
         autoEnabled: r.autoEnabled,
+        autoPublish: r.autoPublish,
         generateAt: r.generateAt,
         publishChannelId: r.publishChannelId,
         registeredAt: r.registeredAt ? formatInAppZ(r.registeredAt) : null,
