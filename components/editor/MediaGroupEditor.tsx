@@ -18,6 +18,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { MediaRef } from "@/lib/telegram/payload";
 import { MEDIA_MAX } from "@/lib/telegram/constraints";
+import { uploadProblem } from "@/lib/media/limits";
 
 export function MediaGroupEditor({
   media,
@@ -34,14 +35,18 @@ export function MediaGroupEditor({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  // Upload a set of files (shared by picker, paste, and drag-drop).
+  // Upload a set of files (shared by picker, paste, and drag-drop). Files Telegram
+  // cannot take are named and skipped before any byte leaves the browser.
   const uploadFiles = useCallback(
     async (files: File[]) => {
-      const images = files.filter(
-        (f) => f.type.startsWith("image/") || f.type.startsWith("video/"),
-      );
-      if (images.length === 0) return;
-      if (media.length + images.length > MEDIA_MAX) {
+      const skipped = files.filter((f) => uploadProblem(f) !== null);
+      const good = files.filter((f) => uploadProblem(f) === null);
+      const skippedNote = skipped.map((f) => `${f.name || "剪贴板图片"}：${uploadProblem(f)}`).join("；");
+      if (good.length === 0) {
+        if (skippedNote) setError(skippedNote);
+        return;
+      }
+      if (media.length + good.length > MEDIA_MAX) {
         setError(`最多 ${MEDIA_MAX} 个媒体`);
         return;
       }
@@ -49,7 +54,7 @@ export function MediaGroupEditor({
       setError(null);
       try {
         const added: MediaRef[] = [];
-        for (const file of images) {
+        for (const file of good) {
           const form = new FormData();
           form.append("file", file);
           const res = await fetch("/api/media/upload", { method: "POST", body: form });
@@ -63,6 +68,8 @@ export function MediaGroupEditor({
       } finally {
         setBusy(false);
       }
+      // An upload failure outranks the note; otherwise the operator learns what was left out.
+      if (skippedNote) setError((current) => current ?? skippedNote);
     },
     [media, onChange],
   );

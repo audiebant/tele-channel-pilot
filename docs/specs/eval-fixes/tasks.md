@@ -32,12 +32,12 @@
     - [ ] 5.2. `DELETE /api/posts/[id]/schedule`（取消排期）+ `UNSCHEDULE` 枚举 + 编辑器按钮 + 历史标签
         - *Goal*: 排期时间看得对、取消得了
         - *Requirements*: 图文 3
-- [x] 6. **超限保护补全 + `MESSAGE_TOO_LONG`**
-    - [x] 6.1. 四个按钮共用 `overLimit` 原因；schedule 路由落库前校验
-    - [x] 6.2. `errors.ts` 识别 `MESSAGE_TOO_LONG`
+- [ ] 6. **超限保护补全 + `MESSAGE_TOO_LONG`**
+    - [ ] 6.1. 四个按钮共用 `overLimit` 原因；schedule 路由落库前校验
+    - [ ] 6.2. `errors.ts` 识别 `MESSAGE_TOO_LONG`
         - *Requirements*: 图文 4
-- [ ] 7. **上传校验对齐 Telegram**
-    - [ ] 7.1. 服务端：JPEG / PNG / WebP ≤10MB，视频 ≤50MB；客户端预检
+- [x] 7. **上传校验对齐 Telegram**
+    - [x] 7.1. 服务端：JPEG / PNG / WebP ≤10MB，视频 ≤50MB；客户端预检
         - *Requirements*: 图文 5
 - [ ] 8. **群报：业务时区落地 + 取数上限**
     - [ ] 8.1. `dailyPeriod` / `isDueAt` 改 `APP_TZ`；来源页提示文案
