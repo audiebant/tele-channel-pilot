@@ -55,7 +55,7 @@ for (const p of report.imported ?? []) {
   });
   log(`[verify post=#${p.id}]`, {
     channel: p.channelId,
-    msgId: String(post.telegramMessageId),
+    msgIds: post.telegramMessageIds.map(String),
     status: post.status,
     bound: post.channelId === p.channelId,
     publishedAt: post.publishedAt?.toISOString(),

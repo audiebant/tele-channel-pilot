@@ -68,7 +68,7 @@ try {
       id: BigInt(id),
       status: "DRAFT",
       channelId: null,
-      telegramMessageId: null,
+      telegramMessageIds: { isEmpty: true },
       contentJson: { path: ["content", "0", "content", "0", "text"], string_contains: MARK },
     },
   });

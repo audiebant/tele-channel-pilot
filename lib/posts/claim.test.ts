@@ -146,13 +146,13 @@ describe("collectForwarded", () => {
     );
 
     expect(out).toEqual([
-      { ok: true, binding: A, post: { messageId: 101, date: 1700000000, text: "hello", entities: [], media: [] } },
+      { ok: true, binding: A, post: { messageIds: [101], date: 1700000000, text: "hello", entities: [], media: [] } },
       {
         ok: true,
         binding: A,
         // the album's caption sits on its second item here
         post: {
-          messageId: 102,
+          messageIds: [102, 103],
           date: 1700000000,
           text: "cap",
           entities: [],
@@ -178,11 +178,11 @@ describe("collectForwarded", () => {
     );
 
     expect(out).toEqual([
-      { ok: true, binding: A, post: { messageId: 100, date: 1700000000, text: "a", entities: [], media: [] } },
+      { ok: true, binding: A, post: { messageIds: [100], date: 1700000000, text: "a", entities: [], media: [] } },
       {
         ok: true,
         binding: B,
-        post: { messageId: 900, date: 1700000000, text: "x", entities: [], media: [] },
+        post: { messageIds: [900], date: 1700000000, text: "x", entities: [], media: [] },
       },
       { ok: false, messageId: 950, reason: "来源频道未绑定到这个机器人" },
       { ok: false, messageId: 950, reason: "来源频道未绑定到这个机器人" },
@@ -202,7 +202,7 @@ describe("collectForwarded", () => {
     );
 
     expect(out).toEqual([
-      { ok: true, binding: A, post: { messageId: 100, date: 1700000000, text: "a", entities: [], media: [] } },
+      { ok: true, binding: A, post: { messageIds: [100], date: 1700000000, text: "a", entities: [], media: [] } },
       { ok: false, messageId: null, reason: "不是频道帖子（只能导入频道里的帖子），共 2 条" },
     ]);
   });
@@ -256,7 +256,7 @@ describe("claimForwardedPosts", () => {
       authorId: 5n,
       channelId: 7,
       status: "PUBLISHED",
-      telegramMessageId: 101n,
+      telegramMessageIds: [101n],
       publishedAt: new Date(1700000000_000),
       contentJson: {
         type: "doc",
@@ -273,7 +273,7 @@ describe("claimForwardedPosts", () => {
       mediaJson: [],
     });
     expect(create.mock.calls[1][0].data).toMatchObject({
-      telegramMessageId: 102n,
+      telegramMessageIds: [102n, 103n],
       mediaJson: [
         { key: expect.stringMatching(/^media\/.+\.jpg$/), type: "image" },
         { key: expect.stringMatching(/^media\/.+\.mp4$/), type: "video" },
@@ -289,7 +289,7 @@ describe("claimForwardedPosts", () => {
     // written after its own row, and before the inbox is confirmed.
     expect(logCreate.mock.calls.map((c) => c[0].data)).toEqual([
       { postId: 41n, action: "IMPORT", outcome: "SUCCESS", errorMessage: "频道消息 101" },
-      { postId: 42n, action: "IMPORT", outcome: "SUCCESS", errorMessage: "频道消息 102" },
+      { postId: 42n, action: "IMPORT", outcome: "SUCCESS", errorMessage: "频道消息 102, 103" },
     ]);
     for (let i = 0; i < 2; i++) {
       expect(logCreate.mock.invocationCallOrder[i]).toBeGreaterThan(create.mock.invocationCallOrder[i]);
@@ -389,6 +389,11 @@ describe("claimForwardedPosts", () => {
     const report = await claimForwardedPosts(INPUT);
 
     expect(report).toMatchObject({ imported: [], skipped: [{ messageId: 101, reason: "已存在，见帖子 #10" }] });
+    // Dedup = a live row in the same channel holding the message.
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { channelId: 7, telegramMessageIds: { hasSome: [101n] }, deletedAt: null },
+      select: { id: true },
+    });
     expect(create).not.toHaveBeenCalled();
     expect(logCreate).not.toHaveBeenCalled();
     expect(json).not.toHaveBeenCalledWith("t", "getFile", expect.anything());

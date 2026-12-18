@@ -114,7 +114,7 @@ model Post {
   contentJson       Json // Tiptap doc — canonical source of text + formatting
   mediaJson         Json // [{ key, type, size }] MinIO object refs; [] = none
   buttonsJson       Json? // [[{ text, url }]] inline_keyboard; null = none (M2)
-  telegramMessageId BigInt? // written back after successful publish
+  telegramMessageIds BigInt[] @default([]) // every message a publish created: one, or an album's N; [] = nothing on Telegram
   scheduledAt       DateTime? // M2 scheduling
   publishedAt       DateTime?
   attempts          Int        @default(0)

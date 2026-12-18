@@ -26,7 +26,7 @@ beforeEach(() => {
 
 describe("settlePublish", () => {
   it("logs a successful attempt under the action it was asked for", async () => {
-    await settlePublish(5n, { ok: true, messageId: 77 }, 3);
+    await settlePublish(5n, { ok: true, messageIds: [77] }, 3);
     expect(logCreate.mock.calls[0][0].data).toEqual({
       postId: 5n,
       action: "PUBLISH",
@@ -34,7 +34,7 @@ describe("settlePublish", () => {
     });
 
     // A resend is still a publish to Telegram — only the history tells it apart.
-    await settlePublish(5n, { ok: true, messageId: 78 }, 3, "RETRY");
+    await settlePublish(5n, { ok: true, messageIds: [78] }, 3, "RETRY");
     expect(logCreate.mock.calls[1][0].data).toEqual({
       postId: 5n,
       action: "RETRY",
@@ -42,9 +42,18 @@ describe("settlePublish", () => {
     });
   });
 
+  it("keeps every message of an album, so a later retract or edit reaches all of them", async () => {
+    await settlePublish(5n, { ok: true, messageIds: [11, 12, 13] }, 3);
+    expect(postUpdate).toHaveBeenCalledWith({
+      where: { id: 5n },
+      data: { status: "PUBLISHED", telegramMessageIds: [11n, 12n, 13n], publishedAt: expect.any(Date) },
+    });
+  });
+
   it("logs a failed attempt the same way, with its message", async () => {
     const outcome: PublishOutcome = {
       ok: false,
+      messageIds: [],
       error: { kind: "unknown", message: "触发 Telegram 限流" },
       rawError: "429",
     };

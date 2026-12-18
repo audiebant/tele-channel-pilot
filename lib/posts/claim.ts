@@ -97,7 +97,7 @@ export interface ClaimableMedia {
 }
 
 export interface ClaimablePost {
-  messageId: number; // inside the channel — what editMessageText targets
+  messageIds: number[]; // inside the channel, in order — what editMessageText / deleteMessage target; an album has N
   date: number; // original post date, unix seconds
   text: string;
   entities: TgEntity[];
@@ -213,7 +213,7 @@ export function collectForwarded(updates: TgInboxUpdate[], bindings: Binding[]):
   }
   // The selected channel first, then its siblings — each in channel order.
   const rank = (c: Collected) => (c.ok ? bindings.indexOf(c.binding) : bindings.length);
-  const firstId = (c: Collected) => ("messageId" in c ? c.messageId : c.post.messageId) ?? 0;
+  const firstId = (c: Collected) => ("messageId" in c ? c.messageId : c.post.messageIds[0]) ?? 0;
   collected.sort((a, b) => rank(a) - rank(b) || firstId(a) - firstId(b));
   if (others.size > 0) {
     collected.push({ ok: false, messageId: null, reason: `不是频道帖子（只能导入频道里的帖子），共 ${others.size} 条` });
@@ -235,7 +235,7 @@ function toPost(binding: Binding, parts: Part[]): Collected {
     ok: true,
     binding,
     post: {
-      messageId: first.messageId,
+      messageIds: parts.map((p) => p.messageId),
       date: first.date,
       text: captioned.m.text ?? captioned.m.caption ?? "",
       entities: captioned.m.entities ?? captioned.m.caption_entities ?? [],
@@ -329,15 +329,18 @@ async function claim(
   | { ok: true; post: ClaimedPost }
   | { ok: false; messageId: number; reason: string; retry: boolean }
 > {
+  // The first message names the post in every report; a live row holding any of
+  // its messages means the post is already here (a re-forward may carry a part).
+  const first = post.messageIds[0];
   const existing = await prisma.post.findFirst({
     where: {
       channelId: binding.channelId,
-      telegramMessageId: BigInt(post.messageId),
+      telegramMessageIds: { hasSome: post.messageIds.map(BigInt) },
       deletedAt: null,
     },
     select: { id: true },
   });
-  if (existing) return { ok: false, messageId: post.messageId, reason: `已存在，见帖子 #${existing.id}`, retry: false };
+  if (existing) return { ok: false, messageId: first, reason: `已存在，见帖子 #${existing.id}`, retry: false };
 
   const doc = messageToTiptapDoc(post.text, post.entities);
   const storage = getStorage();
@@ -353,32 +356,32 @@ async function claim(
         status: "PUBLISHED",
         contentJson: doc as unknown as Prisma.InputJsonValue,
         mediaJson: media as unknown as Prisma.InputJsonValue,
-        telegramMessageId: BigInt(post.messageId),
+        telegramMessageIds: post.messageIds.map(BigInt),
         publishedAt: new Date(post.date * 1000),
       },
     });
-    const history = await writeHistory(created.id, post.messageId);
+    const history = await writeHistory(created.id, post.messageIds);
     return {
       ok: true,
       post: {
         id: created.id.toString(),
         channelId: binding.channelId,
-        messageId: post.messageId,
+        messageId: first,
         title: titleOf(doc, post),
         ...(history ? {} : { note: "导入记录没能写进历史，不影响编辑和发布" }),
       },
     };
   } catch (e) {
     await Promise.allSettled(stored.map((key) => storage.delete(key)));
-    if (e instanceof Rejected) return { ok: false, messageId: post.messageId, reason: e.message, retry: false };
+    if (e instanceof Rejected) return { ok: false, messageId: first, reason: e.message, retry: false };
     // A Retry carries a message that is safe to show; anything else (database,
     // storage, a bug) is logged for the operator of the server, not echoed.
     if (!(e instanceof Retry)) {
-      console.error(`post import failed: channel binding ${binding.channelId}, message ${post.messageId}`, e);
+      console.error(`post import failed: channel binding ${binding.channelId}, message ${first}`, e);
     }
     return {
       ok: false,
-      messageId: post.messageId,
+      messageId: first,
       reason: `${e instanceof Retry ? e.message : "导入失败"}（稍后再点一次导入会重试）`,
       retry: true,
     };
@@ -391,10 +394,15 @@ async function claim(
  * committed and must never undo it — a row that cannot be written is reported
  * on the post (`note`), the import stands.
  */
-async function writeHistory(postId: bigint, messageId: number): Promise<boolean> {
+async function writeHistory(postId: bigint, messageIds: number[]): Promise<boolean> {
   try {
     await prisma.postLog.create({
-      data: { postId, action: "IMPORT", outcome: "SUCCESS", errorMessage: `频道消息 ${messageId}` },
+      data: {
+        postId,
+        action: "IMPORT",
+        outcome: "SUCCESS",
+        errorMessage: `频道消息 ${messageIds.join(", ")}`,
+      },
     });
     return true;
   } catch (e) {

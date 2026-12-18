@@ -41,5 +41,5 @@ log("[cron run]    ", cron);
 // verify DB
 const prisma = new PrismaClient();
 const post = await prisma.post.findUnique({ where: { id: BigInt(pid) } });
-log("[db result]   ", { status: post.status, msgId: post.telegramMessageId, scheduledAt: post.scheduledAt });
+log("[db result]   ", { status: post.status, msgIds: post.telegramMessageIds.map(String), scheduledAt: post.scheduledAt });
 await prisma.$disconnect();

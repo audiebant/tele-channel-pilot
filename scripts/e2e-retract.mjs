@@ -9,10 +9,10 @@ const log = (k, v) => console.log(k, typeof v === "string" ? v : JSON.stringify(
 
 // find a published post with a message id
 const prisma = new PrismaClient();
-const post = await prisma.post.findFirst({ where: { status: "PUBLISHED", telegramMessageId: { not: null }, deletedAt: null }, orderBy: { publishedAt: "desc" } });
+const post = await prisma.post.findFirst({ where: { status: "PUBLISHED", telegramMessageIds: { isEmpty: false }, deletedAt: null }, orderBy: { publishedAt: "desc" } });
 await prisma.$disconnect();
 if (!post) { console.log("no published post to retract"); process.exit(0); }
-log("[target]", { id: String(post.id), msgId: String(post.telegramMessageId) });
+log("[target]", { id: String(post.id), msgIds: post.telegramMessageIds.map(String) });
 
 // forge login
 const fields = { id: UID, first_name: "E2E", username: "e2e_admin", auth_date: String(Math.floor(Date.now() / 1000)) };
@@ -27,5 +27,5 @@ log("[retract]", r);
 
 const p2 = new PrismaClient();
 const after = await p2.post.findUnique({ where: { id: post.id } });
-log("[db after]", { status: after.status, msgId: after.telegramMessageId });
+log("[db after]", { status: after.status, msgIds: after.telegramMessageIds.map(String) });
 await p2.$disconnect();

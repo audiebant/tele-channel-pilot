@@ -23,7 +23,8 @@ export interface PublishInput {
 
 export interface PublishOutcome {
   ok: boolean;
-  messageId?: number | null;
+  /** Every message the send created, in order: one — or an album's N. Empty when !ok. */
+  messageIds: number[];
   error?: FriendlyError;
   rawError?: string;
 }
@@ -36,23 +37,23 @@ export async function publishPost(input: PublishInput): Promise<PublishOutcome> 
     chatId: input.chatId,
   });
   if (!built.ok) {
-    return { ok: false, error: { kind: "unknown", message: built.message } };
+    return { ok: false, messageIds: [], error: { kind: "unknown", message: built.message } };
   }
   try {
     const result = await executeSend(input.token, built.descriptor);
     if (!result.ok) {
       return {
         ok: false,
+        messageIds: [],
         error: mapTelegramError(result),
         rawError: `[${result.error_code}] ${result.description}`,
       };
     }
-    const messageId = Array.isArray(result.result)
-      ? result.result[0]?.message_id
-      : result.result.message_id;
-    return { ok: true, messageId: messageId ?? null };
+    // sendMediaGroup answers with an array; the single-message methods with the message itself.
+    const sent = Array.isArray(result.result) ? result.result : [result.result];
+    return { ok: true, messageIds: sent.map((m) => m.message_id) };
   } catch {
-    return { ok: false, error: mapNetworkError(), rawError: "network error" };
+    return { ok: false, messageIds: [], error: mapNetworkError(), rawError: "network error" };
   }
 }
 
@@ -60,7 +61,7 @@ export async function publishPost(input: PublishInput): Promise<PublishOutcome> 
 export async function executeSend(
   token: string,
   d: SendDescriptor,
-): Promise<TgResponse<TgMessage>> {
+): Promise<TgResponse<TgMessage | TgMessage[]>> {
   if (d.method === "sendMessage") {
     return tgJson<TgMessage>(token, "sendMessage", {
       chat_id: d.chatId,
@@ -108,5 +109,5 @@ export async function executeSend(
     }),
   );
   form.append("media", JSON.stringify(items));
-  return tgForm<TgMessage>(token, "sendMediaGroup", form);
+  return tgForm<TgMessage[]>(token, "sendMediaGroup", form);
 }

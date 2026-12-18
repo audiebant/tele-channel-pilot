@@ -17,7 +17,7 @@ export async function settlePublish(
       where: { id },
       data: {
         status: "PUBLISHED",
-        telegramMessageId: outcome.messageId ?? null,
+        telegramMessageIds: outcome.messageIds.map(BigInt), // the whole album, or the one message
         publishedAt: new Date(),
       },
     });

@@ -38,5 +38,5 @@ log(`[3 publish post=#${pid} -> channel #${channelId}]`, pub);
 // 4. verify DB: post.channelId set + PUBLISHED
 const prisma = new PrismaClient();
 const post = await prisma.post.findUnique({ where: { id: BigInt(pid) }, include: { channel: true, logs: { orderBy: { createdAt: "desc" }, take: 1 } } });
-log("[4 db]", { status: post.status, channelId: post.channelId, channelLabel: post.channel?.label, msgId: post.telegramMessageId?.toString(), lastLog: post.logs[0]?.action + "/" + post.logs[0]?.outcome });
+log("[4 db]", { status: post.status, channelId: post.channelId, channelLabel: post.channel?.label, msgIds: post.telegramMessageIds.map(String), lastLog: post.logs[0]?.action + "/" + post.logs[0]?.outcome });
 await prisma.$disconnect();

@@ -33,7 +33,7 @@ await fetch(`${BASE}/api/posts/${pid}`, {
 });
 const pub = await fetch(`${BASE}/api/posts/${pid}/publish`, { method: "POST", headers: H }).then((r) => r.json());
 log(`[publish post=#${pid}]`, pub);
-const M = pub.messageId;
+const M = pub.messageIds[0];
 
 // 3. edit the content
 await fetch(`${BASE}/api/posts/${pid}`, {
@@ -50,6 +50,6 @@ const post = await prisma.post.findUnique({
   where: { id: BigInt(pid) },
   include: { logs: { orderBy: { createdAt: "desc" }, take: 3 } },
 });
-log("[verify]", { msgIdUnchanged: String(post.telegramMessageId) === String(M), msgId: String(post.telegramMessageId), status: post.status, logs: post.logs.map((l) => l.action + "/" + l.outcome) });
+log("[verify]", { msgIdUnchanged: post.telegramMessageIds.length === 1 && String(post.telegramMessageIds[0]) === String(M), msgIds: post.telegramMessageIds.map(String), status: post.status, logs: post.logs.map((l) => l.action + "/" + l.outcome) });
 
 await prisma.$disconnect();

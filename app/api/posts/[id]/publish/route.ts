@@ -46,7 +46,7 @@ export async function POST(
   await settlePublish(id, outcome, post.channelId, logActionFor(post.status));
 
   if (outcome.ok) {
-    return NextResponse.json({ ok: true, messageId: outcome.messageId });
+    return NextResponse.json({ ok: true, messageIds: outcome.messageIds });
   }
   return NextResponse.json(
     { error: outcome.error?.message ?? "发布失败" },
