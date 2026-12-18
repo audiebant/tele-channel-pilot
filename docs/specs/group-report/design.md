@@ -1,6 +1,11 @@
 # Telegram 群报机器人（Group Report Pipeline）
-### 架构设计与 Claude Code 执行计划 · v2.1（工程结论收束版 · 仓库权威版）
+### 架构设计与 Claude Code 执行计划 · v2.2（工程结论收束版 · 仓库权威版）
 
+> **修订记录（v2.1 → v2.2，2026-12-18）** —— 设计对话副本（「v2 工程结论收束版」）里有两条需求在 v2.1 落盘时没有带入，现并回：
+> 1. §3 模块树 `context-builder.ts` 注释与 Phase 1 新增「语料清洗」条目（排除判定读取时现算、记录在报告上，见条目下的实现决策）。
+> 2. Phase 4 新增「隐私模式前置条件」条目（入群前 `/setprivacy`、管理员备选、未满足时提示并回退手动导入）。
+> 实现设计与任务拆分见 `docs/specs/eval-fixes/`。本文件仍为权威版本。
+>
 > **修订记录（v2 → v2.1，2026-09-22）** —— 以设计对话定稿的 v2 为基底，仅做以下 4 处修订，无其他改动：
 > 1. §3 模块树 Prisma 注释原文「复用 BotConfig（TelegramBotSource 关联同一 Bot token）」与 §3.1/§6 的 Bot 身份隔离决策矛盾，改为独立凭据表 `SourceConfig`。
 > 2. §5 标题与结尾的「四个边界/这四条」计数漏改，订正为五条。
@@ -167,7 +172,7 @@ lib/group-report/
     telegram-bot-source.ts   # V2
     telegram-client-source.ts# 后续
   normalize.ts                # TelegramMessage → NormalizedGroupMessage
-  context-builder.ts          # NormalizedGroupMessage[] → GroupReportContext
+  context-builder.ts          # NormalizedGroupMessage[] → GroupReportContext（含语料清洗：排除噪声消息，只决定"是否参与总结"，不修改群内消息）
   analysis-provider.ts        # GroupReportContext → GroupReportDraft（AI Provider seam）
   image-provider.ts           # GroupReportDraft → GroupReportImage（Image Provider seam）
   to-post-adapter.ts          # GroupReportImage → 最小 Post 结构（复用现有发布链路的唯一入口）
@@ -236,6 +241,8 @@ Telegram API 调用
 - `GroupReportDraft` 生成阶段即约束输出为"纯段落 + bold/italic/link"，caption 长度在此阶段校验（≤1024 字符），不留到 publish 阶段才报错。
 - `to-post-adapter.ts` 落地为一次 `prisma.post.create({status:"SCHEDULED",...})`；`Post.authorId` 先用当前点击确认的人工操作者。
 - **工程纪律：本阶段不允许为"未来自动化"预先改造 Telegram 接入层**（不建 webhook、不碰 `proxy.ts`），避免同时改造采集层、AI 层、发布层三件事。
+- **语料清洗**：在 `context-builder.ts` 内实现为可配置规则（纯链接消息、命中简单广告词、过短无意义消息）。被排除的消息仍保留在 `GroupMessage` 中并标记 `excludedReason`，用于审计与调参，不物理删除。本项目不做群消息审核，群里的广告不会被清理，只是不参与群报总结。验收：用真实样本验证噪声被排除、正常消息不被误排。
+  - *实现决策（v2.2）*：排除是（消息 × 规则）的函数，而规则要调参——标记落在消息行上会随规则变化过期。所以判定在读取时由纯函数现算，不写回消息行；排除结果（消息 id + 原因）记录在该份 `GroupReport.excludedJson` 上，供审计与调参。`GroupMessage` 不加列，webhook 与手动导入两条入库路径零改动；自动出报的"最少消息数"按清洗后的条数计。详见 `docs/specs/eval-fixes/design.md` D10。
 
 ### Phase 2 · 完整状态机 + UI
 - 落地 `IMPORTED → ANALYZING → DRAFT_READY → GENERATING_IMAGE → IMAGE_READY → PUBLISHED/FAILED`，及可追溯字段。
@@ -248,6 +255,8 @@ Telegram API 调用
 ### Phase 4 · Telegram 自动采集
 - 实现 `TelegramBotSource`，使用独立于 `BotConfig` 的凭据表（群成员身份与频道发布身份是两个信任域，不可复用同一张表）。
 - webhook 路由接入 `proxy.ts` 公开列表；前提是群主已关闭 Bot 隐私模式（`/setprivacy`），需在产品侧提前告知这一硬约束；且 Bot API 读不到历史消息，只能收到入群后的新消息。
+- **隐私模式前置条件（产品文案必须提前告知）**：本项目只读群消息，bot 以普通成员身份加入，因此必须让群主用 `@BotFather /setprivacy` 关闭隐私模式，且要在 bot 入群之前做（或踢出重进）。备选是把 bot 设为群管理员，按 Telegram 文档管理员 bot 不受隐私模式限制（需实测），但这会给"只读"凭据授予不必要的管理权限，不作为默认方案。未满足前置条件时，后台应提示"当前只能收到 @bot 与回复 bot 的消息"，并回退到手动导入路线。
+  - *补充（v2.2）*：Telegram 官方 FAQ 原文 "Bot admins and bots with privacy mode disabled will receive all messages except messages sent by other bots"——管理员备选在文档层面成立；同页还有一句"任何模式下 bot 都收不到其他 bot 的消息"。"未满足前置条件"没有 API 可查（那是 BotFather 的设置），按行为检测：隐私模式开着时 bot 只收得到命令、对自己的回复、自己发的消息，来源页据此提示并给出手动导入入口。详见 `docs/specs/eval-fixes/design.md` D9。
 
 ### Phase 5 · 复用现有发布链路自动发送
 - 定时任务（沿用现有 per-minute cron + `SELECT FOR UPDATE SKIP LOCKED` 模式，不引入队列）驱动 `to-post-adapter.ts` 自动发布。

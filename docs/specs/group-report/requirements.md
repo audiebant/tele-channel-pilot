@@ -25,6 +25,8 @@
 - [ ] **Phase 2**：状态机六态落地 + 状态回写机制生效；Post FAILED 能同步回 `GroupReport` 并可重新转帖。
 - [ ] **静态检查**：`grep -rn "telegram/publish\|posts/settle\|telegram/client" lib/group-report/ app/api/group-report/` 输出为空（`constraints.ts`/`html-serializer.ts` 纯函数除外）。
 - [ ] **Phase 4**：采集凭据表独立于 `BotConfig`（零外键零引用，AES-256-GCM 加密）；webhook 路由加入 `proxy.ts` 公开列表并自带 secret；产品侧明示隐私模式与「Bot 读不到历史消息」约束。
+- [ ] **Phase 4 前置条件**（design.md v2.2）：未关闭隐私模式时来源页提示「当前只能收到 @bot 与回复 bot 的消息」并提供手动导入入口；前置条件（入群前 `/setprivacy` 或踢出重进、管理员备选）在产品文案里写明。
+- [ ] **语料清洗**（design.md v2.2 Phase 1）：纯链接 / 广告词 / 无意义内容的消息不参与总结，原文保留，排除原因可审计、规则可调参。
 - [ ] **Phase 5**：预置系统 `User` 作为全自动场景的 `Post.authorId`；状态回写在无人点击场景同样生效。
 - [ ] JSON 边界：BigInt id 出 JSON 前 `String()`；`messageId` 用 `Number()`；i18n 新 key 补齐 `messages/{zh,en,ru}.json` 三份；Postgres enum 只加不删。
 
