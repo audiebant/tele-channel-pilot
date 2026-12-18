@@ -7,18 +7,24 @@ import { prisma } from "@/lib/prisma";
 import type { NormalizedGroupMessage } from "../types";
 import type { GroupMessageSource, TelegramBotInput } from "./message-source";
 
+/** Raw messages one fetch reads at most: the newest this many inside the window. */
+export const FETCH_MAX = 5000;
+
 export const telegramBotSource: GroupMessageSource = {
   id: "telegram-bot",
   async fetch(input: TelegramBotInput): Promise<NormalizedGroupMessage[]> {
+    // Newest first under the cap, then back to chronological: a day with more
+    // than FETCH_MAX messages keeps its tail, which is what a report is about.
     const rows = await prisma.groupMessage.findMany({
       where: {
         source: "telegram-bot",
         ...(input.chatId ? { chatId: input.chatId } : {}),
         sentAt: { gte: input.since, lt: input.until },
       },
-      orderBy: { sentAt: "asc" },
+      orderBy: { sentAt: "desc" },
+      take: FETCH_MAX,
     });
-    return rows.map((r) => ({
+    return rows.reverse().map((r) => ({
       sender: r.sender,
       sentAt: r.sentAt,
       text: r.text,

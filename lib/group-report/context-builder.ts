@@ -1,12 +1,20 @@
 // NormalizedGroupMessage[] → GroupReportContext. Pure — the transcript format
 // is part of the analysis prompt contract (analysis-v1).
 
+import { formatInAppZ } from "@/lib/time";
 import type { GroupReportContext, NormalizedGroupMessage } from "./types";
 
-const pad = (n: number): string => String(n).padStart(2, "0");
+/** Messages the analysis reads at most; above this only the newest are kept — and said so. */
+export const TRANSCRIPT_MAX = 2000;
 
-function fmtTime(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtTime = formatInAppZ; // the transcript is dated on the business clock, never the server's
+
+/** Chronological; a message without a time keeps its given order, after the rest. */
+function byTime(messages: NormalizedGroupMessage[]): NormalizedGroupMessage[] {
+  return messages
+    .map((m, i) => ({ m, i, t: m.sentAt?.getTime() ?? Number.POSITIVE_INFINITY }))
+    .sort((a, b) => a.t - b.t || a.i - b.i)
+    .map((x) => x.m);
 }
 
 export function buildGroupReportContext(
@@ -14,19 +22,23 @@ export function buildGroupReportContext(
   messages: NormalizedGroupMessage[],
 ): GroupReportContext {
   if (messages.length === 0) throw new Error("没有可用于理解的群消息");
-  const times = messages
-    .map((m) => m.sentAt)
-    .filter((t): t is Date => t !== null)
-    .sort((a, b) => a.getTime() - b.getTime());
-  const transcript = messages
-    .map((m) => `[${m.sentAt ? fmtTime(m.sentAt) : "时间未知"}] ${m.sender}: ${m.text}`)
-    .join("\n");
+  const ordered = byTime(messages);
+  const kept = ordered.length > TRANSCRIPT_MAX ? ordered.slice(-TRANSCRIPT_MAX) : ordered;
+  const note =
+    kept.length < ordered.length ? `（共 ${ordered.length} 条，仅统计最近 ${kept.length} 条）\n` : "";
+  const times = ordered.map((m) => m.sentAt).filter((t): t is Date => t !== null);
+  const transcript =
+    note +
+    kept
+      .map((m) => `[${m.sentAt ? fmtTime(m.sentAt) : "时间未知"}] ${m.sender}: ${m.text}`)
+      .join("\n");
   return {
     sourceId,
     periodStart: times.length > 0 ? times[0] : null,
     periodEnd: times.length > 0 ? times[times.length - 1] : null,
-    messageCount: messages.length,
-    participantCount: new Set(messages.map((m) => m.sender)).size,
+    messageCount: ordered.length,
+    // Counted on what the transcript holds: the model must not see a participant it cannot read.
+    participantCount: new Set(kept.map((m) => m.sender)).size,
     transcript,
   };
 }

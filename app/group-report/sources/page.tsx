@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import { appTz, formatInAppZ } from "@/lib/time";
 import { SourcesManager } from "../sources-manager";
 
 export default async function SourcesPage() {
@@ -21,7 +22,7 @@ export default async function SourcesPage() {
     autoEnabled: r.autoEnabled,
     generateAt: r.generateAt,
     publishChannelId: r.publishChannelId,
-    registeredAt: r.registeredAt?.toLocaleString() ?? null,
+    registeredAt: r.registeredAt ? formatInAppZ(r.registeredAt) : null,
     lastError: r.lastError,
   }));
 
@@ -45,7 +46,7 @@ export default async function SourcesPage() {
           </ol>
         </div>
 
-        <SourcesManager sources={sources} channels={channels} />
+        <SourcesManager sources={sources} channels={channels} tz={appTz()} />
       </div>
     </main>
   );

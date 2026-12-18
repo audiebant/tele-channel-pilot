@@ -19,7 +19,15 @@ export interface SourceRow {
 const input =
   "mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900";
 
-function AutoConfig({ row, channels }: { row: SourceRow; channels: { id: number; label: string }[] }) {
+function AutoConfig({
+  row,
+  channels,
+  tz,
+}: {
+  row: SourceRow;
+  channels: { id: number; label: string }[];
+  tz: string;
+}) {
   const [autoEnabled, setAutoEnabled] = useState(row.autoEnabled);
   const [generateAt, setGenerateAt] = useState(row.generateAt ?? "08:45");
   const [channelId, setChannelId] = useState(row.publishChannelId ? String(row.publishChannelId) : "");
@@ -92,7 +100,7 @@ function AutoConfig({ row, channels }: { row: SourceRow; channels: { id: number;
         </button>
       </div>
       <p className="text-[11px] text-neutral-400">
-        时间为服务器本地时区；错过时刻会在当天稍后补跑；每来源每天至多一份（按日去重）。
+        时间为业务时区（{tz}）；错过时刻会在当天稍后补跑；每来源每天至多一份（按日去重）。
       </p>
       {msg && <p className="text-xs text-neutral-600">{msg}</p>}
     </div>
@@ -102,9 +110,12 @@ function AutoConfig({ row, channels }: { row: SourceRow; channels: { id: number;
 export function SourcesManager({
   sources,
   channels,
+  tz,
 }: {
   sources: SourceRow[];
   channels: { id: number; label: string }[];
+  /** Business timezone (APP_TZ) the daily generateAt is read in. */
+  tz: string;
 }) {
   const [label, setLabel] = useState("");
   const [botToken, setBotToken] = useState("");
@@ -215,7 +226,7 @@ export function SourcesManager({
                     <p className="text-neutral-800">{s.label}</p>
                     {s.groupTitle && <p className="text-xs text-neutral-400">{s.groupTitle}</p>}
                     {s.lastError && <p className="text-xs text-red-400">{s.lastError}</p>}
-                    <AutoConfig row={s} channels={channels} />
+                    <AutoConfig row={s} channels={channels} tz={tz} />
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{s.chatId ?? "（任意群）"}</td>
                   <td className="px-4 py-3 text-neutral-500">

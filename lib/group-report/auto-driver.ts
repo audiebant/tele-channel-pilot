@@ -8,27 +8,34 @@
 // the Phase-2 write-back cron, which is headless by construction.
 
 import { prisma } from "@/lib/prisma";
+import { appTz, zonedParts, zonedWallToUtc } from "@/lib/time";
 import { analyzeStep, imageStep, submitStep } from "./pipeline";
 import { getMessageSource } from "./sources";
 
 /** Below this many messages in the period, a day simply isn't reportable. */
 export const MIN_MESSAGES = 5;
 
-/** Pure: the reporting period = yesterday 00:00 → today 00:00 (local). */
-export function dailyPeriod(now: Date): { start: Date; end: Date } {
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const start = new Date(end.getTime() - 24 * 3600 * 1000);
+/**
+ * Pure: the reporting period = yesterday 00:00 → today 00:00 on the business
+ * clock (APP_TZ) — never the server's, which in production is UTC: a day that
+ * flips at 08:00 Beijing time would cut every report in half.
+ */
+export function dailyPeriod(now: Date, tz: string = appTz()): { start: Date; end: Date } {
+  const today = zonedParts(now, tz);
+  const end = zonedWallToUtc(today.year, today.month, today.day, 0, 0, tz);
+  const start = zonedWallToUtc(today.year, today.month, today.day - 1, 0, 0, tz);
   return { start, end };
 }
 
-/** Pure: due once now's time-of-day has reached generateAt ("HH:MM"). */
-export function isDueAt(generateAt: string | null | undefined, now: Date): boolean {
+/** Pure: due once the business clock's time-of-day has reached generateAt ("HH:MM"). */
+export function isDueAt(generateAt: string | null | undefined, now: Date, tz: string = appTz()): boolean {
   const m = generateAt?.match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return false;
   const h = Number(m[1]);
   const min = Number(m[2]);
   if (h > 23 || min > 59) return false;
-  return now.getHours() * 60 + now.getMinutes() >= h * 60 + min;
+  const at = zonedParts(now, tz);
+  return at.hour * 60 + at.minute >= h * 60 + min;
 }
 
 export interface AutoSummary {
