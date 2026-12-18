@@ -1,11 +1,12 @@
 // SourceConfig per-id ops: update (enable toggle, auto-report settings) /
-// delete. GroupMessage rows are NOT touched — they reference the source by
-// string, so history survives deletion.
+// delete (unregisters the bot's webhook first, best-effort). GroupMessage rows
+// are NOT touched — history survives deletion.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/guards";
+import { callSourceBot, decryptSourceToken } from "@/lib/group-report/source-bot";
 
 const Body = z.object({
   enabled: z.boolean().optional(),
@@ -53,7 +54,23 @@ export async function DELETE(
   }
   const id = BigInt((await ctx.params).id);
 
+  // Unregister the webhook first, with this source's own token — otherwise
+  // Telegram keeps posting to a route that no longer knows the secret.
+  // Best-effort: whatever Telegram answers, the row goes; the answer is reported.
+  const cfg = await prisma.sourceConfig.findUnique({ where: { id } });
+  if (!cfg) return NextResponse.json({ error: "not found" }, { status: 404 });
+  let webhook: "deleted" | "failed" = "failed";
+  let webhookError: string | undefined;
+  const token = decryptSourceToken(cfg.botTokenEnc);
+  if (token) {
+    const call = await callSourceBot(token, "deleteWebhook");
+    if (call.ok) webhook = "deleted";
+    else webhookError = call.error;
+  } else {
+    webhookError = "凭据解密失败";
+  }
+
   const row = await prisma.sourceConfig.delete({ where: { id } }).catch(() => null);
   if (!row) return NextResponse.json({ error: "not found" }, { status: 404 });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, webhook, webhookError });
 }

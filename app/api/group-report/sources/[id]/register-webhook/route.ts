@@ -8,12 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/guards";
-import { decryptToken } from "@/lib/crypto";
-
-interface TgResponse {
-  ok?: boolean;
-  description?: string;
-}
+import { callSourceBot, decryptSourceToken } from "@/lib/group-report/source-bot";
 
 export async function POST(
   _req: NextRequest,
@@ -35,41 +30,25 @@ export async function POST(
     );
   }
 
-  let token: string;
-  try {
-    token = decryptToken(cfg.botTokenEnc);
-  } catch {
+  const token = decryptSourceToken(cfg.botTokenEnc);
+  if (!token) {
     return NextResponse.json({ error: "凭据解密失败，请重新创建来源" }, { status: 500 });
   }
 
-  let res: Response;
-  try {
-    res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: `${appUrl}/api/group-report/webhook/${id}`,
-        secret_token: cfg.secretToken,
-        allowed_updates: ["message", "edited_message"],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    await prisma.sourceConfig.update({ where: { id }, data: { lastError: message } });
-    return NextResponse.json({ error: `Telegram 调用失败（${message}）` }, { status: 502 });
-  }
-
-  const body = (await res.json().catch(() => ({}))) as TgResponse;
-  if (!res.ok || body.ok !== true) {
-    const message = body.description ?? `HTTP ${res.status}`;
-    await prisma.sourceConfig.update({ where: { id }, data: { lastError: message } });
-    return NextResponse.json({ error: `注册失败：${message}` }, { status: 502 });
+  const webhookUrl = `${appUrl}/api/group-report/webhook/${id}`;
+  const call = await callSourceBot(token, "setWebhook", {
+    url: webhookUrl,
+    secret_token: cfg.secretToken,
+    allowed_updates: ["message", "edited_message"],
+  });
+  if (!call.ok) {
+    await prisma.sourceConfig.update({ where: { id }, data: { lastError: call.error } });
+    return NextResponse.json({ error: `注册失败：${call.error}` }, { status: 502 });
   }
 
   await prisma.sourceConfig.update({
     where: { id },
     data: { registeredAt: new Date(), lastError: null },
   });
-  return NextResponse.json({ ok: true, webhookUrl: `${appUrl}/api/group-report/webhook/${id}` });
+  return NextResponse.json({ ok: true, webhookUrl });
 }

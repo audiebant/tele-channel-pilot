@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 export interface SourceRow {
   id: string;
@@ -14,6 +15,13 @@ export interface SourceRow {
   publishChannelId: number | null;
   registeredAt: string | null;
   lastError: string | null;
+  /** Pool health (lib/group-report/source-health): when the newest row landed, and how many are ordinary. */
+  lastReceivedAt: string | null;
+  poolTotal: number;
+  poolWindow: number;
+  poolOrdinary: number;
+  /** Registered an hour, yet silent or hearing only what a hidden bot hears. */
+  hint: "silent" | "privacy" | null;
 }
 
 const input =
@@ -122,12 +130,13 @@ export function SourcesManager({
   const [chatId, setChatId] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [checks, setChecks] = useState<Record<string, { ok: boolean; text: string } | null>>({});
 
   async function call(
     step: string,
     path: string,
     init?: RequestInit,
-    successText: string = "操作成功",
+    successText: string | ((data: Record<string, unknown>) => string) = "操作成功",
   ) {
     setBusy(step);
     setMsg(null);
@@ -135,7 +144,7 @@ export function SourcesManager({
       const res = await fetch(path, init);
       const data = await res.json();
       if (res.ok) {
-        setMsg({ ok: true, text: successText });
+        setMsg({ ok: true, text: typeof successText === "string" ? successText : successText(data) });
         setTimeout(() => window.location.reload(), 800);
       } else {
         setMsg({ ok: false, text: data.error ?? "操作失败" });
@@ -145,6 +154,43 @@ export function SourcesManager({
     } finally {
       setBusy(null);
     }
+  }
+
+  // Connection check: what Telegram says about the webhook, next to what the pool says.
+  async function check(id: string) {
+    setBusy(`chk-${id}`);
+    setChecks((c) => ({ ...c, [id]: null }));
+    let result: { ok: boolean; text: string };
+    try {
+      const res = await fetch(`/api/group-report/sources/${id}/check`, { method: "POST" });
+      const d = (await res.json()) as {
+        error?: string;
+        webhook?: { ok: boolean; url?: string; pending_update_count?: number; last_error_message?: string; error?: string };
+        pool?: { total: number; windowSize: number; ordinary: number };
+      };
+      const w = d.webhook;
+      if (!res.ok || !w || !d.pool) {
+        result = { ok: false, text: d.error ?? "检查失败" };
+      } else {
+        // The pool is ours to read whatever Telegram answers — it is shown either way.
+        const poolLine = `池子 ${d.pool.total} 条，最近 ${d.pool.windowSize} 条里普通消息 ${d.pool.ordinary} 条`;
+        result = !w.ok
+          ? { ok: false, text: [`Telegram：${w.error}`, poolLine].join("；") }
+          : {
+              ok: true,
+              text: [
+                w.url ? `webhook → ${w.url}` : "未设置 webhook（点「注册 webhook」）",
+                `待投递 ${w.pending_update_count ?? 0} 条`,
+                w.last_error_message ? `最近投递错误：${w.last_error_message}` : "无投递错误",
+                poolLine,
+              ].join("；"),
+            };
+      }
+    } catch {
+      result = { ok: false, text: "网络错误，请稍后重试" };
+    }
+    setChecks((c) => ({ ...c, [id]: result }));
+    setBusy(null);
   }
 
   async function add(e: React.FormEvent) {
@@ -215,6 +261,7 @@ export function SourcesManager({
                 <th className="px-4 py-2 font-medium">标签</th>
                 <th className="px-4 py-2 font-medium">限定群</th>
                 <th className="px-4 py-2 font-medium">Webhook</th>
+                <th className="px-4 py-2 font-medium">采集</th>
                 <th className="px-4 py-2 font-medium">状态</th>
                 <th className="px-4 py-2"></th>
               </tr>
@@ -231,6 +278,18 @@ export function SourcesManager({
                   <td className="px-4 py-3 text-neutral-600">{s.chatId ?? "（任意群）"}</td>
                   <td className="px-4 py-3 text-neutral-500">
                     {s.registeredAt ? s.registeredAt : <span className="text-amber-600">未注册</span>}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-neutral-500">
+                    <Health row={s} onCheck={() => void check(s.id)} checking={busy === `chk-${s.id}`} />
+                    {checks[s.id] && (
+                      <p
+                        className={`mt-1 break-all text-neutral-600 ${
+                          checks[s.id]!.ok ? "" : "text-red-600"
+                        }`}
+                      >
+                        {checks[s.id]!.text}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span
@@ -290,7 +349,10 @@ export function SourcesManager({
                             `del-${s.id}`,
                             `/api/group-report/sources/${s.id}`,
                             { method: "DELETE" },
-                            "已删除",
+                            (d) =>
+                              d.webhook === "deleted"
+                                ? "已删除（webhook 已注销）"
+                                : `已删除，但 webhook 注销失败：${d.webhookError ?? "未知错误"}——Telegram 仍会向旧地址推送，可用该 Bot 的 token 手动调 deleteWebhook`,
                           )
                         }
                         className="text-red-500 hover:underline disabled:opacity-30"
@@ -305,6 +367,42 @@ export function SourcesManager({
           </table>
         )}
       </section>
+    </div>
+  );
+}
+
+const HINTS = {
+  privacy:
+    "注册已满 1 小时，却只收到命令 / @提及 / 回复 Bot 的消息——当前只能收到 @Bot 与回复 Bot 的消息。请群主在 @BotFather 用 /setprivacy 关闭隐私模式，再把 Bot 踢出群重新拉入。",
+  silent: "注册已满 1 小时，一条消息都没收到：确认 Bot 已在目标群里、webhook 可达（点「连接检查」）。",
+};
+
+function Health({ row, onCheck, checking }: { row: SourceRow; onCheck: () => void; checking: boolean }) {
+  const scope = row.poolWindow < row.poolTotal ? `最近 ${row.poolWindow} 条里` : "其中";
+  return (
+    <div className="space-y-1">
+      <p>
+        {row.poolTotal === 0
+          ? "尚无消息"
+          : `最后收到 ${row.lastReceivedAt} · 共 ${row.poolTotal} 条，${scope}普通消息 ${row.poolOrdinary} 条`}
+      </p>
+      {row.hint && (
+        <p className="rounded bg-amber-50 p-2 text-amber-700">
+          {HINTS[row.hint]}
+          <Link href="/group-report#import" className="ml-1 underline">
+            手动导入
+          </Link>
+          可先补一份。
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={checking}
+        onClick={onCheck}
+        className="text-neutral-900 hover:underline disabled:opacity-30"
+      >
+        {checking ? "检查中…" : "连接检查"}
+      </button>
     </div>
   );
 }

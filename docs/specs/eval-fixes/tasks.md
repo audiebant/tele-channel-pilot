@@ -43,12 +43,12 @@
     - [ ] 8.1. `dailyPeriod` / `isDueAt` 改 `APP_TZ`；来源页提示文案
     - [ ] 8.2. `telegram-bot-source.fetch` 上限与截断说明
         - *Requirements*: 群报 6、13
-- [x] 9. **群报：去重键带来源配置**
-    - [x] 9.1. `GroupMessage.sourceConfigId` + 新唯一键（迁移）；webhook 写入；fetch 按来源过滤
+- [ ] 9. **群报：去重键带来源配置**
+    - [ ] 9.1. `GroupMessage.sourceConfigId` + 新唯一键（迁移）；webhook 写入；fetch 按来源过滤
         - *Requirements*: 群报 7
-- [ ] 10. **群报：webhook 注销、连接检查、采集健康度**
-    - [ ] 10.1. 删除来源时 `deleteWebhook`（best-effort）；`POST /sources/[id]/check`（`getWebhookInfo` + 池子统计）
-    - [ ] 10.2. 来源页：完整前置条件文案、最后收到消息时间、隐私模式指纹提示、手动导入入口
+- [x] 10. **群报：webhook 注销、连接检查、采集健康度**
+    - [x] 10.1. 删除来源时 `deleteWebhook`（best-effort）；`POST /sources/[id]/check`（`getWebhookInfo` + 池子统计）
+    - [x] 10.2. 来源页：完整前置条件文案、最后收到消息时间、隐私模式指纹提示、手动导入入口
         - *Requirements*: 群报 8、9
 - [ ] 11. **群报：语料清洗**
     - [ ] 11.1. `excludeReason` 纯函数 + 读时过滤 + `excludedJson` 记录（迁移）+ `MIN_MESSAGES` 按清洗后计

@@ -36,7 +36,7 @@ export function ImportForm() {
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-neutral-200 bg-white p-6">
+    <section id="import" className="scroll-mt-6 space-y-3 rounded-2xl border border-neutral-200 bg-white p-6">
       <h2 className="text-sm font-semibold text-neutral-700">导入群聊记录</h2>
       <p className="text-xs text-neutral-400">
         粘贴聊天文本：空行分隔每条消息，每块第一行是昵称（可带时间，如「阿明 10:23」）；也支持 JSON 数组
