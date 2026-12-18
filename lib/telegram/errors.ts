@@ -45,7 +45,8 @@ export function mapTelegramError(e: TgError): FriendlyError {
         "未找到该频道或机器人无权限：请确认 Chat ID 正确，且机器人已被添加为频道管理员并授予发布消息权限。",
     };
   }
-  if (desc.includes("message is too long")) {
+  // Telegram words it as "message is too long", "caption is too long", MESSAGE_TOO_LONG, MEDIA_CAPTION_TOO_LONG…
+  if (desc.includes("too long") || desc.includes("too_long")) {
     return {
       kind: "length",
       message: "内容超出 Telegram 限制（纯文本 4096 / 图片说明 1024）。",

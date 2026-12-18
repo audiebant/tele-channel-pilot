@@ -7,7 +7,7 @@ import { InlineButtonEditor } from "@/components/editor/InlineButtonEditor";
 import { CharCounter } from "@/components/editor/CharCounter";
 import { MessagePreview } from "@/components/editor/MessagePreview";
 import { tiptapToPlainText } from "@/lib/telegram/html-serializer";
-import { cleanButtons, type ButtonDef, type MediaRef } from "@/lib/telegram/payload";
+import { cleanButtons, contentProblem, type ButtonDef, type MediaRef } from "@/lib/telegram/payload";
 import { sendRefusal } from "@/lib/posts/status-gate";
 import { toDatetimeLocalValue } from "@/lib/time";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
@@ -92,10 +92,9 @@ export function EditClient({
   // A 409 stops the autosave until the operator chooses reload or overwrite.
   const blocked = useRef(false);
 
-  const textLen = tiptapToPlainText(doc).length;
-  const limit = media.length > 0 ? 1024 : 4096;
-  const overLimit = textLen > limit;
-  const empty = textLen === 0 && media.length === 0;
+  // The routes' own verdict on this content: a blocked button names the reason they would answer with.
+  const problem = contentProblem(doc, media);
+  const empty = tiptapToPlainText(doc).length === 0 && media.length === 0;
   const noChannel = channelId === null;
   // Same rule as the routes: a published post is edited in place, one mid-send is left alone.
   const refusal = sendRefusal(status);
@@ -324,7 +323,8 @@ export function EditClient({
             <button
               type="button"
               onClick={() => call("publish")}
-              disabled={busy || overLimit || empty || noChannel || conflict}
+              disabled={busy || problem !== null || noChannel || conflict}
+              title={problem ?? undefined}
               className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
               立即发布
@@ -334,7 +334,8 @@ export function EditClient({
             <button
               type="button"
               onClick={() => call("retry")}
-              disabled={busy || conflict}
+              disabled={busy || problem !== null || conflict}
+              title={problem ?? undefined}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
             >
               重试
@@ -344,9 +345,9 @@ export function EditClient({
             <button
               type="button"
               onClick={() => call("edit-message")}
-              disabled={busy || conflict}
+              disabled={busy || problem !== null || conflict}
+              title={problem ?? "原地修改 Telegram 上那条已发消息（message_id 不变）"}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
-              title="原地修改 Telegram 上那条已发消息（message_id 不变）"
             >
               原地更新到频道
             </button>
@@ -390,7 +391,8 @@ export function EditClient({
             <button
               type="button"
               onClick={() => scheduledAt && call("schedule", { scheduledAt: new Date(scheduledAt).toISOString() })}
-              disabled={busy || !scheduledAt || empty || noChannel || conflict}
+              disabled={busy || !scheduledAt || problem !== null || noChannel || conflict}
+              title={problem ?? undefined}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 disabled:opacity-40"
             >
               {status === "SCHEDULED" ? "改期" : "定时发布"}
@@ -419,7 +421,7 @@ export function EditClient({
           </div>
         )}
         {noChannel && <p className="text-xs text-amber-600">请先选择目标频道才能发布/排期。</p>}
-        {overLimit && <p className="text-xs text-red-600">内容超出字数上限，无法发布。</p>}
+        {problem && !empty && <p className="text-xs text-red-600">{problem}，无法发送。</p>}
       </div>
 
       <div>

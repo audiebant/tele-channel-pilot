@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
 import { sendRefusal, SENDABLE } from "@/lib/posts/status-gate";
 import { formatInAppZ } from "@/lib/time";
+import { buildSendDescriptor, type MediaRef, type ButtonDef } from "@/lib/telegram/payload";
+import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 
 const Body = z.object({ scheduledAt: z.string().min(1) });
 
@@ -44,6 +46,17 @@ export async function POST(
   const at = new Date(parsed.data.scheduledAt);
   if (isNaN(at.getTime())) {
     return NextResponse.json({ error: "时间格式错误" }, { status: 400 });
+  }
+
+  // The same check a publish would run: a scheduled post that cannot be sent has nothing to wait for.
+  const built = buildSendDescriptor({
+    doc: loaded.post.contentJson as unknown as TiptapDoc,
+    media: (loaded.post.mediaJson as unknown as MediaRef[]) ?? [],
+    buttons: (loaded.post.buttonsJson ?? null) as unknown as ButtonDef[][] | null,
+    chatId: "", // not part of the verdict; the publish resolves it from the post's channel
+  });
+  if (!built.ok) {
+    return NextResponse.json({ error: built.message }, { status: 400 });
   }
 
   // Conditional on the status read above, so a send that started in between is not overwritten.

@@ -40,6 +40,29 @@ export type BuildResult =
   | { ok: true; descriptor: SendDescriptor }
   | { ok: false; message: string };
 
+/**
+ * Why this content cannot be sent, in the words the routes answer with — or null
+ * when it can. The editor asks the same question, so a disabled button says
+ * exactly what Telegram would be asked and refuse.
+ */
+export function contentProblem(
+  doc: TiptapDoc,
+  media: MediaRef[],
+  textLen: number = tiptapToPlainText(doc).length,
+): string | null {
+  if (media.length > MEDIA_MAX) {
+    return `媒体数量超出上限（最多 ${MEDIA_MAX} 张）`;
+  }
+  // No media -> a plain text message; with media -> the text is its caption.
+  if (media.length === 0) {
+    if (textLen === 0) return "内容不能为空";
+    if (textLen > TEXT_MAX) return `纯文本超过 ${TEXT_MAX} 字符上限`;
+    return null;
+  }
+  if (textLen > CAPTION_MAX) return `媒体说明超过 ${CAPTION_MAX} 字符上限`;
+  return null;
+}
+
 export function buildSendDescriptor(opts: {
   doc: TiptapDoc;
   media: MediaRef[];
@@ -48,33 +71,22 @@ export function buildSendDescriptor(opts: {
 }): BuildResult {
   const { doc, media, buttons, chatId } = opts;
 
-  if (media.length > MEDIA_MAX) {
-    return { ok: false, message: `媒体数量超出上限（最多 ${MEDIA_MAX} 张）` };
-  }
-
   const html = tiptapToHtml(doc);
   const textLen = tiptapToPlainText(doc).length;
+  const problem = contentProblem(doc, media, textLen);
+  if (problem) return { ok: false, message: problem };
+
   const hasText = textLen > 0;
   const replyMarkup =
     buttons && buttons.length > 0
       ? JSON.stringify({ inline_keyboard: buttons })
       : undefined;
 
-  // No media -> plain text message.
   if (media.length === 0) {
-    if (!hasText) return { ok: false, message: "内容不能为空" };
-    if (textLen > TEXT_MAX) {
-      return { ok: false, message: `纯文本超过 ${TEXT_MAX} 字符上限` };
-    }
     return {
       ok: true,
       descriptor: { method: "sendMessage", chatId, html, hasText, media: [], replyMarkup },
     };
-  }
-
-  // With media -> caption limit applies.
-  if (hasText && textLen > CAPTION_MAX) {
-    return { ok: false, message: `媒体说明超过 ${CAPTION_MAX} 字符上限` };
   }
 
   if (media.length === 1) {

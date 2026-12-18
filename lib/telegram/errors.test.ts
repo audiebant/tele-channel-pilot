@@ -14,10 +14,15 @@ describe("mapTelegramError", () => {
     expect(mapTelegramError({ error_code: 400, description: "Bad Request: chat not found" }).kind).toBe("channel");
   });
 
-  it("maps message too long to length error", () => {
-    expect(
-      mapTelegramError({ error_code: 400, description: "Bad Request: message is too long" }).kind,
-    ).toBe("length");
+  it("maps every too-long wording to the length error", () => {
+    for (const description of [
+      "Bad Request: message is too long",
+      "Bad Request: caption is too long",
+      "Bad Request: MESSAGE_TOO_LONG",
+      "Bad Request: MEDIA_CAPTION_TOO_LONG",
+    ]) {
+      expect(mapTelegramError({ error_code: 400, description }).kind).toBe("length");
+    }
   });
 
   it("maps 429 to rate error and exposes retry_after", () => {
