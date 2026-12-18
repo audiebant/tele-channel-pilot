@@ -1,6 +1,15 @@
 # Telegram 群报机器人（Group Report Pipeline）
-### 架构设计与 Claude Code 执行计划 · v2.2（工程结论收束版 · 仓库权威版）
+### 架构设计与 Claude Code 执行计划 · v2.3（工程结论收束版 · 仓库权威版）
 
+> **修订记录（v2.2 → v2.3，2026-12-18）** —— 功能评估整改的群报线（`docs/specs/eval-fixes/` Task 8–13）全部落地，本文件同步为实际行为；设计细节以 eval-fixes 的 design.md（括号内 D 编号）为准：
+> 1. 业务时钟：`APP_TZ`（`lib/time.ts`）——「昨天」（`dailyPeriod`）、`generateAt` 时刻（`isDueAt`）、转写里的时间戳、来源页与详情页的时间显示，一律按业务时区，不读服务器时区（生产容器是 UTC）（D6）。
+> 2. 池子按 bot 分键：`GroupMessage.sourceConfigId`，去重键 `(sourceConfigId, externalId)`——`update_id` 只在一个 bot 内唯一；迁移前采集的旧行该列为空、无人读取，不做回填（D7）。
+> 3. 采集健康：删除来源先 `deleteWebhook`（best-effort，结果随响应回报）；`POST /sources/[id]/check` = `getWebhookInfo` + 池子统计，只读；隐私模式按行为检测（注册满 1 小时 + 有消息 + 普通消息 0 条 → `privacy`；无消息 → `silent`），只出横幅并给手动导入入口，从不阻断；来源页写明完整前置条件（D8、D9）。
+> 4. 语料清洗：读时纯函数 `excludeReason()`（`link_only` / `ad` / `meaningless`），池子永不改写；排除结果记在该份 `GroupReport.excludedJson`；`MIN_MESSAGES` 按清洗后计；清洗后为空 → `AI_NO_CLEAN_MESSAGES`（D10）。
+> 5. 取数上限：原始最多最近 5000 条，转写最多最近 2000 条并在开头注明（D13）。
+> 6. 人工确认可编辑：`PATCH /api/group-report/runs/[id]` 只替换 `draftJson.captionDoc`（`DRAFT_READY` / `IMAGE_READY` / `FAILED(POST_*)` 可改，条件写入），校验沿用 `draft-constraints`，编辑器只注册校验允许的节点与格式；新文案末行 `主题：` 取 `draft.topics`，已存文案不动（D11）。
+> 7. 自动出报：`SourceConfig.autoPublish`（默认关——跑完分析与生图停在 `IMAGE_READY`，由人点 ③）；分析 / 生图因临时错误（网络、超时、5xx）失败时同一步自动重试一次，配置缺失、结构错误、校验失败不重试，重试记录在 `errorMessage`（D12）。
+>
 > **修订记录（v2.1 → v2.2，2026-12-18）** —— 设计对话副本（「v2 工程结论收束版」）里有两条需求在 v2.1 落盘时没有带入，现并回：
 > 1. §3 模块树 `context-builder.ts` 注释与 Phase 1 新增「语料清洗」条目（排除判定读取时现算、记录在报告上，见条目下的实现决策）。
 > 2. Phase 4 新增「隐私模式前置条件」条目（入群前 `/setprivacy`、管理员备选、未满足时提示并回退手动导入）。
