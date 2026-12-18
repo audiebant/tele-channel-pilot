@@ -18,6 +18,32 @@ export const TgSpoiler = Mark.create({
   ],
 });
 
+/**
+ * The group-report caption's editor: only what validateCaptionDoc accepts
+ * (lib/group-report/draft-constraints.ts) — paragraphs, bold, italic, links.
+ * A caption cannot carry anything else, so it is not registered here: the
+ * editor cannot produce what the save would refuse.
+ */
+export function buildCaptionExtensions() {
+  return [
+    StarterKit.configure({
+      heading: false,
+      bulletList: false,
+      orderedList: false,
+      listItem: false,
+      blockquote: false,
+      horizontalRule: false,
+      underline: false,
+      strike: false,
+      code: false,
+      codeBlock: false,
+      hardBreak: false,
+      link: { openOnClick: false },
+    }),
+    Placeholder.configure({ placeholder: "群报文案…" }),
+  ];
+}
+
 export function buildEditorExtensions() {
   return [
     StarterKit.configure({

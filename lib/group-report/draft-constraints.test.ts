@@ -24,7 +24,8 @@ describe("buildCaptionDoc — shape", () => {
     expect(paras[0].content?.[0].marks).toEqual([{ type: "bold" }]);
     expect(paras[2].content?.[0].text).toBe("• 阿明吐槽模型又改版");
     const tail = paras[4].content?.[0];
-    expect(tail?.text).toBe("主题：老报纸 · 情绪：轻松");
+    // topics (what the day was about), not `theme` (the image's art direction)
+    expect(tail?.text).toBe("主题：模型、吐槽 · 情绪：轻松");
     expect(tail?.marks).toEqual([{ type: "italic" }]);
   });
 

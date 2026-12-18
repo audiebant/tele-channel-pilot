@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canAnalyze, canGenerateImage, canPublish, STALE_MS } from "./run-state-machine";
+import { canAnalyze, canEditCaption, canGenerateImage, canPublish, STALE_MS } from "./run-state-machine";
 import type { ReportState } from "./run-state-machine";
 
 const state = (status: ReportState["status"], over: Partial<ReportState> = {}): ReportState => ({
@@ -72,5 +72,21 @@ describe("canPublish", () => {
     expect(canPublish(state("FAILED", { errorCode: "POST_FAILED", publishPostId: 42n })).ok).toBe(true);
     // AI/image failures are NOT re-submittable — fix that step first
     expect(canPublish(state("FAILED", { errorCode: "AI_BAD_JSON" })).ok).toBe(false);
+  });
+});
+
+describe("canEditCaption", () => {
+  it("allows while the caption is still ours: DRAFT_READY, IMAGE_READY, and a publish failure (re-submittable)", () => {
+    expect(canEditCaption(state("DRAFT_READY")).ok).toBe(true);
+    expect(canEditCaption(state("IMAGE_READY")).ok).toBe(true);
+    expect(canEditCaption(state("FAILED", { errorCode: "POST_FAILED", publishPostId: 9n })).ok).toBe(true);
+  });
+
+  it("refuses everything else — before a draft exists, in flight, or once a live Post carries it", () => {
+    for (const status of ["IMPORTED", "ANALYZING", "GENERATING_IMAGE", "SUBMITTED", "PUBLISHED"] as const) {
+      expect(canEditCaption(state(status)).ok).toBe(false);
+    }
+    expect(canEditCaption(state("FAILED", { errorCode: "AI_TIMEOUT" })).ok).toBe(false);
+    expect(canEditCaption(state("FAILED", { errorCode: "IMAGE_FAILED" })).ok).toBe(false);
   });
 });

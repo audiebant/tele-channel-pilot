@@ -7,7 +7,9 @@ import { limitFor } from "@/lib/telegram/constraints";
 import type { GroupReportDraft } from "@/lib/group-report/types";
 import { EXCLUDE_REASON_LABEL, type ExcludeReason } from "@/lib/group-report/corpus-cleaning";
 import { formatInAppZ } from "@/lib/time";
+import { canEditCaption } from "@/lib/group-report/run-state-machine";
 import { RunActions } from "../run-actions";
+import { CaptionEditor } from "../caption-editor";
 import { STATUS_LABEL, STATUS_STYLE } from "../status";
 
 export default async function GroupReportDetailPage({
@@ -33,8 +35,12 @@ export default async function GroupReportDetailPage({
 
   const draftJson = report.draftJson as { draft?: GroupReportDraft; captionDoc?: TiptapDoc } | null;
   const draft = draftJson?.draft ?? null;
-  const captionHtml = draftJson?.captionDoc ? tiptapToHtml(draftJson.captionDoc) : null;
-  const captionLen = draftJson?.captionDoc ? tiptapToPlainText(draftJson.captionDoc).length : 0;
+  const captionDoc = draftJson?.captionDoc ?? null;
+  const captionHtml = captionDoc ? tiptapToHtml(captionDoc) : null;
+  const captionLen = captionDoc ? tiptapToPlainText(captionDoc).length : 0;
+  // Editable exactly while no live Post carries the caption; after that the
+  // Post is what gets edited in place.
+  const editable = captionDoc !== null && canEditCaption(report).ok;
   const [currentImage, ...olderImages] = report.images;
 
   // What the transcript left out at analysis time (corpus cleaning) — nothing on
@@ -95,19 +101,27 @@ export default async function GroupReportDetailPage({
           <section className="space-y-3 rounded-2xl border border-neutral-200 bg-white p-6">
             <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-semibold text-neutral-700">图文草稿</h2>
-              <span
-                className={`text-xs ${
-                  captionLen > limitFor(true) ? "text-red-500" : "text-neutral-400"
-                }`}
-              >
-                文案长度 {captionLen}/{limitFor(true)}
-              </span>
+              {editable ? (
+                <span className="text-xs text-neutral-400">文案可直接编辑，保存后生效</span>
+              ) : (
+                <span
+                  className={`text-xs ${
+                    captionLen > limitFor(true) ? "text-red-500" : "text-neutral-400"
+                  }`}
+                >
+                  文案长度 {captionLen}/{limitFor(true)}
+                </span>
+              )}
             </div>
-            {captionHtml && (
-              <div
-                className="whitespace-pre-line text-sm leading-6 text-neutral-800 [&_a]:text-blue-600 [&_a]:underline"
-                dangerouslySetInnerHTML={{ __html: captionHtml }}
-              />
+            {editable && captionDoc ? (
+              <CaptionEditor reportId={report.id.toString()} captionDoc={captionDoc} />
+            ) : (
+              captionHtml && (
+                <div
+                  className="whitespace-pre-line text-sm leading-6 text-neutral-800 [&_a]:text-blue-600 [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: captionHtml }}
+                />
+              )
             )}
             <dl className="grid grid-cols-2 gap-2 border-t border-neutral-100 pt-3 text-xs text-neutral-500 sm:grid-cols-4">
               <div>

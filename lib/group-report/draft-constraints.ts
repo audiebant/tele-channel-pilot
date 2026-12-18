@@ -10,8 +10,9 @@ import { limitFor } from "@/lib/telegram/constraints";
 import { tiptapToPlainText, type TiptapDoc, type TiptapNode } from "@/lib/telegram/html-serializer";
 import type { GroupReportDraft } from "./types";
 
-const NODE_TYPES = new Set(["doc", "paragraph", "text"]);
-const MARK_TYPES = new Set(["bold", "italic", "link"]);
+/** What a caption may contain — the caption editor registers exactly this (lib/editor/schema.ts). */
+export const CAPTION_NODE_TYPES: ReadonlySet<string> = new Set(["doc", "paragraph", "text"]);
+export const CAPTION_MARK_TYPES: ReadonlySet<string> = new Set(["bold", "italic", "link"]);
 
 const DraftSchema = z.object({
   title: z.string().trim().min(1, "标题不能为空"),
@@ -37,7 +38,8 @@ export function buildCaptionDoc(draft: GroupReportDraft): TiptapDoc {
     paragraph(draft.title, "bold"),
     paragraph(draft.summary),
     ...draft.keyPoints.map((kp) => paragraph(`• ${kp}`)),
-    paragraph(`主题：${draft.theme} · 情绪：${draft.sentiment}`, "italic"),
+    // The closing line names what the day was ABOUT (topics) — `theme` is the image's art direction.
+    paragraph(`主题：${draft.topics.join("、") || "—"} · 情绪：${draft.sentiment}`, "italic"),
   ];
   return { type: "doc", content };
 }
@@ -49,9 +51,9 @@ export type CaptionValidation =
 export function validateCaptionDoc(doc: TiptapDoc): CaptionValidation {
   const walk = (nodes: TiptapNode[] | undefined): string | null => {
     for (const n of nodes ?? []) {
-      if (!NODE_TYPES.has(n.type)) return `不支持的内容节点「${n.type}」（只允许段落文字）`;
+      if (!CAPTION_NODE_TYPES.has(n.type)) return `不支持的内容节点「${n.type}」（只允许段落文字）`;
       for (const mark of n.marks ?? []) {
-        if (!MARK_TYPES.has(mark.type)) return `不支持的格式「${mark.type}」（只允许加粗/斜体/链接）`;
+        if (!CAPTION_MARK_TYPES.has(mark.type)) return `不支持的格式「${mark.type}」（只允许加粗/斜体/链接）`;
         if (mark.type === "link" && typeof mark.attrs?.href !== "string") {
           return "链接缺少 href";
         }

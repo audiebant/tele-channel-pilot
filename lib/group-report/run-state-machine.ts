@@ -58,3 +58,14 @@ export function canPublish(r: ReportState): GuardResult {
   if (r.status === "FAILED" && isPublishFailure(r)) return { ok: true };
   return no(r.status);
 }
+
+/**
+ * The caption is editable exactly while it is still ours to change: once a
+ * live Post carries it (SUBMITTED / PUBLISHED) the Post is what gets edited.
+ * A publish failure (POST_*) may be re-submitted, so its caption may change.
+ */
+export function canEditCaption(r: ReportState): GuardResult {
+  if (r.status === "DRAFT_READY" || r.status === "IMAGE_READY") return { ok: true };
+  if (r.status === "FAILED" && isPublishFailure(r)) return { ok: true };
+  return no(r.status);
+}
