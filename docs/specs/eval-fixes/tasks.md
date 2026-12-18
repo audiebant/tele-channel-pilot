@@ -4,13 +4,13 @@
 
 ## Implementation Tasks
 
-- [ ] 1. **文档同步：design.md v2.2**
-    - [ ] 1.1. 把只存在于设计副本里的两条需求并回 `docs/specs/group-report/design.md`（语料清洗、隐私模式前置条件），修订记录写明来源与本设计（D10）对 `excludedReason` 落点的调整
+- [x] 1. **文档同步：design.md v2.2**
+    - [x] 1.1. 把只存在于设计副本里的两条需求并回 `docs/specs/group-report/design.md`（语料清洗、隐私模式前置条件），修订记录写明来源与本设计（D10）对 `excludedReason` 落点的调整
         - *Goal*: 仓库的权威版不再漏需求
         - *Details*: 仅文档；`KICKOFF.md` 不动
         - *Requirements*: 群报 9、10
-- [ ] 2. **业务时区基础（`lib/time.ts`）**
-    - [ ] 2.1. `APP_TZ`、`zonedParts`、`zonedWallToUtc`、`formatInAppZ` + 固定时钟单测；`.env.example` / README 写明
+- [x] 2. **业务时区基础（`lib/time.ts`）**
+    - [x] 2.1. `APP_TZ`、`zonedParts`、`zonedWallToUtc`、`formatInAppZ` + 固定时钟单测；`.env.example` / README 写明
         - *Goal*: 服务器时区不再参与任何判断
         - *Details*: 纯函数，无依赖
         - *Requirements*: 群报 6

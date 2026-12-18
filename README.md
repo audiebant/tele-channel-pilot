@@ -35,6 +35,12 @@ npm run dev
 > `ADMIN_TELEGRAM_ID`. The route is double-gated (`NODE_ENV !== production` AND
 > the flag) and returns 404 in production builds.
 
+> **Time zone:** set `APP_TZ` (IANA name, default `Asia/Shanghai`). Scheduled
+> times shown in the post list and the group-report "yesterday" / `generateAt`
+> are computed in this zone regardless of the server's own zone (production
+> containers run UTC). Times picked in the editor are interpreted in the
+> browser's zone, as the `<input type="datetime-local">` always was.
+
 Open http://localhost:3000 → log in with the admin Telegram account
 (`ADMIN_TELEGRAM_ID`) → bind the bot at `/settings/bot` → create a post at
 `/posts`. (In BotFather, `/setdomain` must allow your `NEXT_PUBLIC_APP_URL` host
