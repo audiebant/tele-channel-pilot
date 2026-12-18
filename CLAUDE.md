@@ -10,8 +10,11 @@ Next.js 16 (App Router, standalone) full-stack admin panel for Telegram channels
 
 ```bash
 # local dev (needs Postgres + MinIO up + .env configured)
-docker compose up -d                # postgres + minio (+ minio-init bucket)
-npm run db:migrate                  # prisma migrate dev (interactive! non-TTY → use: npx prisma db push)
+docker compose up -d                # postgres + minio (+ minio-init bucket). A merely STOPPED stack needs `docker start`, not `up`;
+                                    # and if you keep a local override file, pass BOTH -f files — `up` alone recreates the containers
+npm run db:migrate                  # prisma migrate dev (interactive! non-TTY → the migrate-diff recipe under "Invariants", then
+                                    # `npx prisma migrate deploy` + `npx prisma generate`, and RESTART `npm run dev`: a running
+                                    # server keeps the old Prisma client and reports the new column as unknown)
 npm run dev
 
 npm run build                       # next build (output: standalone → .next/standalone)
