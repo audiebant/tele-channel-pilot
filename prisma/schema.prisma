@@ -202,6 +202,7 @@ model GroupReport {
   periodStart      DateTime? // auto runs: yesterday 00:00 (dedup key, Phase 6)
   periodEnd        DateTime? // auto runs: today 00:00 (exclusive)
   draftJson        Json?
+  excludedJson     Json? // analysis time: [{ id, reason }] — messages the transcript left out (corpus cleaning); audit + tuning
   promptVersion    String? // analysis prompt version, e.g. "analysis-v1"
   generatorVersion String? // e.g. "openai-compat/glm-5.2"
   channelId        Int? // target channel at submit time; deliberately no FK

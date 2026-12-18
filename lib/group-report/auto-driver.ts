@@ -10,6 +10,7 @@
 import { prisma } from "@/lib/prisma";
 import { appTz, zonedParts, zonedWallToUtc } from "@/lib/time";
 import { analyzeStep, imageStep, submitStep } from "./pipeline";
+import { excludeReason } from "./corpus-cleaning";
 import { getMessageSource } from "./sources";
 
 /** Below this many messages in the period, a day simply isn't reportable. */
@@ -71,7 +72,8 @@ export async function runAutoReports(now: Date = new Date()): Promise<AutoSummar
         since: start,
         until: end,
       });
-      if (messages.length < MIN_MESSAGES) {
+      // Counted after cleaning: a day of links and emoji is not a reportable day.
+      if (messages.filter((m) => excludeReason(m) === null).length < MIN_MESSAGES) {
         summary.skipped += 1;
         continue;
       }

@@ -11,11 +11,12 @@ import type { TiptapDoc } from "@/lib/telegram/html-serializer";
 import { getStorage } from "@/lib/media/storage-adapter";
 import { mintMediaKey } from "@/lib/media/mint-key";
 import { buildGroupReportContext } from "./context-builder";
+import { splitNoise } from "./corpus-cleaning";
 import { runAnalysis } from "./analysis-provider";
 import { extForMime, generateReportImage } from "./image-provider";
 import { buildPostCreateInput, createScheduledPost } from "./to-post-adapter";
 import { canAnalyze, canGenerateImage, canPublish } from "./run-state-machine";
-import type { GroupReportDraft, NormalizedGroupMessage } from "./types";
+import type { GroupReportDraft } from "./types";
 
 export type StepResult =
   | { ok: true; status: string }
@@ -44,20 +45,30 @@ export async function analyzeStep(id: bigint): Promise<StepResult> {
   if (rows.length === 0) {
     return { ok: false, code: "NO_MESSAGES", message: "该群报没有关联的群消息" };
   }
-  const messages: NormalizedGroupMessage[] = rows.map((r) => ({
-    sender: r.sender,
-    sentAt: r.sentAt,
-    text: r.text,
-  }));
+  // Cleaning happens here, on read: the pool keeps everything, the report records
+  // what the transcript left out and why (GroupReport.excludedJson).
+  const { kept, excluded } = splitNoise(
+    rows.map((r) => ({
+      sender: r.sender,
+      sentAt: r.sentAt,
+      text: r.text,
+      dbId: r.id.toString(),
+    })),
+  );
+  if (kept.length === 0) {
+    return failReport(id, "AI_NO_CLEAN_MESSAGES", "清洗后没有可用消息");
+  }
+  const keptIds = kept.map((m) => m.dbId);
 
   // Persist the in-flight flip BEFORE the call — a crash leaves a re-enterable
   // stale state (>5min) instead of a lie.
   await prisma.groupReport.update({
     where: { id },
-    data: { status: "ANALYZING", errorCode: null, errorMessage: null },
+    // excludedJson resets here: a retry must not show the previous run's verdicts while it runs.
+    data: { status: "ANALYZING", errorCode: null, errorMessage: null, excludedJson: [] },
   });
 
-  const result = await runAnalysis(buildGroupReportContext(report.source, messages), ids.map(String));
+  const result = await runAnalysis(buildGroupReportContext(report.source, kept), keptIds);
   if (!result.ok) return failReport(id, result.code, result.message);
 
   await prisma.groupReport.update({
@@ -70,6 +81,7 @@ export async function analyzeStep(id: bigint): Promise<StepResult> {
         promptVersion: result.promptVersion,
       } as unknown as Prisma.InputJsonValue,
       promptVersion: result.promptVersion,
+      excludedJson: excluded as unknown as Prisma.InputJsonValue,
       errorCode: null,
       errorMessage: null,
     },

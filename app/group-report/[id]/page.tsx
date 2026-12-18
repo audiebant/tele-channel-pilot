@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { tiptapToHtml, tiptapToPlainText, type TiptapDoc } from "@/lib/telegram/html-serializer";
 import { limitFor } from "@/lib/telegram/constraints";
 import type { GroupReportDraft } from "@/lib/group-report/types";
+import { EXCLUDE_REASON_LABEL, type ExcludeReason } from "@/lib/group-report/corpus-cleaning";
+import { formatInAppZ } from "@/lib/time";
 import { RunActions } from "../run-actions";
 import { STATUS_LABEL, STATUS_STYLE } from "../status";
 
@@ -34,6 +36,17 @@ export default async function GroupReportDetailPage({
   const captionHtml = draftJson?.captionDoc ? tiptapToHtml(draftJson.captionDoc) : null;
   const captionLen = draftJson?.captionDoc ? tiptapToPlainText(draftJson.captionDoc).length : 0;
   const [currentImage, ...olderImages] = report.images;
+
+  // What the transcript left out at analysis time (corpus cleaning) — nothing on
+  // reports analysed before the rules existed. The messages themselves are untouched.
+  const excluded = (Array.isArray(report.excludedJson) ? report.excludedJson : []) as {
+    id: string;
+    reason: ExcludeReason;
+  }[];
+  const excludedById = new Map(excluded.map((e) => [e.id, e.reason]));
+  const excludedByReason = (["link_only", "ad", "meaningless"] as const)
+    .map((r) => `${EXCLUDE_REASON_LABEL[r]} ${excluded.filter((e) => e.reason === r).length}`)
+    .join(" · ");
 
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-10">
@@ -156,17 +169,25 @@ export default async function GroupReportDetailPage({
         <section className="rounded-2xl border border-neutral-200 bg-white p-6">
           <details className="text-sm text-neutral-600">
             <summary className="cursor-pointer font-semibold text-neutral-700">
-              原始群消息（{messages.length} 条）
+              原始群消息（{messages.length} 条
+              {excluded.length > 0 ? `，参与总结 ${messages.length - excluded.length} 条` : ""}）
             </summary>
+            {excluded.length > 0 && (
+              <p className="mt-2 text-xs text-neutral-500">
+                已排除 {excluded.length} 条（{excludedByReason}）— 不参与总结，原文未改动
+              </p>
+            )}
             <div className="mt-3 max-h-96 space-y-1 overflow-y-auto text-xs">
-              {messages.map((m) => (
-                <p key={m.id.toString()} className="text-neutral-600">
-                  <span className="text-neutral-400">
-                    [{m.sentAt ? m.sentAt.toLocaleString() : "时间未知"}]
-                  </span>{" "}
-                  <b>{m.sender}</b>：{m.text}
-                </p>
-              ))}
+              {messages.map((m) => {
+                const reason = excludedById.get(m.id.toString());
+                return (
+                  <p key={m.id.toString()} className={reason ? "text-neutral-400" : "text-neutral-600"}>
+                    <span className="text-neutral-400">[{m.sentAt ? formatInAppZ(m.sentAt) : "时间未知"}]</span>{" "}
+                    <b>{m.sender}</b>：{m.text}
+                    {reason && <span className="ml-1 text-amber-600">（已排除：{EXCLUDE_REASON_LABEL[reason]}）</span>}
+                  </p>
+                );
+              })}
             </div>
           </details>
         </section>
