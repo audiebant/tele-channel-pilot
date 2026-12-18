@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth/guards";
 import { publishPost } from "@/lib/telegram/publish";
 import { settlePublish } from "@/lib/posts/settle";
+import { claimForSend } from "@/lib/posts/status-gate";
 import { decryptToken } from "@/lib/crypto";
 
 export async function POST(
@@ -27,6 +28,9 @@ export async function POST(
   }
   if (!post.channel) {
     return NextResponse.json({ error: "请先选择目标频道" }, { status: 400 });
+  }
+  if (!(await claimForSend(id))) {
+    return NextResponse.json({ error: "帖子状态刚刚发生了变化，请刷新后重试" }, { status: 409 });
   }
 
   const outcome = await publishPost({

@@ -8,7 +8,16 @@ import { CharCounter } from "@/components/editor/CharCounter";
 import { MessagePreview } from "@/components/editor/MessagePreview";
 import { tiptapToPlainText } from "@/lib/telegram/html-serializer";
 import { cleanButtons, type ButtonDef, type MediaRef } from "@/lib/telegram/payload";
+import { sendRefusal } from "@/lib/posts/status-gate";
 import type { TiptapDoc } from "@/lib/telegram/html-serializer";
+
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "草稿",
+  SCHEDULED: "已排期",
+  SENDING: "发送中",
+  PUBLISHED: "已发布",
+  FAILED: "失败",
+};
 
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 const AUTOSAVE_MS = 800;
@@ -82,6 +91,8 @@ export function EditClient({
   const overLimit = textLen > limit;
   const empty = textLen === 0 && media.length === 0;
   const noChannel = channelId === null;
+  // Same rule as the routes: a published post is edited in place, one mid-send is left alone.
+  const refusal = sendRefusal(status);
 
   // debounced autosave — only when something changed; opening the page saves nothing
   useEffect(() => {
@@ -299,14 +310,16 @@ export function EditClient({
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            onClick={() => call("publish")}
-            disabled={busy || overLimit || empty || noChannel || conflict}
-            className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
-          >
-            立即发布
-          </button>
+          {!refusal && (
+            <button
+              type="button"
+              onClick={() => call("publish")}
+              disabled={busy || overLimit || empty || noChannel || conflict}
+              className="rounded-lg bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
+            >
+              立即发布
+            </button>
+          )}
           {status === "FAILED" && (
             <button
               type="button"
@@ -340,7 +353,7 @@ export function EditClient({
           )}
           {saving && <span className="text-xs text-neutral-400">保存中…</span>}
           {!saving && savedAt && <span className="text-xs text-neutral-400">已保存 {savedAt}</span>}
-          <span className="text-xs text-neutral-400">状态：{status}</span>
+          <span className="text-xs text-neutral-400">状态：{STATUS_LABEL[status] ?? status}</span>
           <button
             type="button"
             onClick={saveTemplate}
@@ -354,6 +367,9 @@ export function EditClient({
           </a>
         </div>
 
+        {refusal ? (
+          status === "SENDING" && <p className="text-xs text-neutral-400">{refusal}</p>
+        ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-4">
           <input
             type="datetime-local"
@@ -371,6 +387,7 @@ export function EditClient({
           </button>
           <span className="text-xs text-neutral-400">由 cron 每分钟轮询到期后发送</span>
         </div>
+        )}
 
         {msg && (
           <div

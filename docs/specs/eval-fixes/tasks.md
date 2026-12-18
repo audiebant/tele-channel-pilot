@@ -14,9 +14,9 @@
         - *Goal*: 服务器时区不再参与任何判断
         - *Details*: 纯函数，无依赖
         - *Requirements*: 群报 6
-- [ ] 3. **状态闸门**
-    - [ ] 3.1. publish / schedule 路由按状态放行，409 可读原因；`RETRY` / `PUBLISH` 由发之前的状态决定
-    - [ ] 3.2. `EditClient`：`PUBLISHED` 不渲染发布 / 排期，`SENDING` 禁用
+- [x] 3. **状态闸门**
+    - [x] 3.1. publish / schedule 路由按状态放行，409 可读原因；`RETRY` / `PUBLISH` 由发之前的状态决定
+    - [x] 3.2. `EditClient`：`PUBLISHED` 不渲染发布 / 排期，`SENDING` 禁用
         - *Goal*: 堵住重复发帖与重复排期
         - *Details*: 路由单测 + 真实浏览器验证
         - *Requirements*: 图文 1
